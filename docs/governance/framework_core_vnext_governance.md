@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-FRM-001
 title: AI4BINANCE Core vNext Governance Framework
 document_type: FRAMEWORK
-version: 2.0.17
+version: 4.0.0
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -1266,8 +1266,9 @@ AI4BINANCE_WEB_INTELLIGENCE_RADAR_CONTRACT
 
 ## 13. Evidence Fabric
 
-Evidence is append-only. New validation does not modify old evidence; new
-event/evidence is generated.
+Evidence is append-only subject to the narrow canonical audit journal retention
+exception in ER-008. New validation generates new evidence and leaves existing
+evidence unchanged.
 
 Canonical evidence objects:
 
@@ -1302,7 +1303,16 @@ is not predicted.
 - `ER-005 Provenance`: evidence and derived data provenance without authoritative is not accepted.
 - `ER-006 Snapshot consistency`: cycle observations carry `snapshot_id`.
 - `ER-007 Cycle identity`: `cycle_id` is the canonical correlation key.
-- `ER-008 Immutability`: raw market data, evidence, decision records, execution records, audit events and validation artifacts are append-only and immutable.
+- `ER-008 Immutability`: raw market data, evidence, decision records, execution
+  records, audit events and validation artifacts are append-only and immutable.
+  Only the canonical audit event journal may permanently remove complete sealed
+  segments when its retained journal data exceeds 100 MiB (104,857,600 bytes).
+  Remove the oldest eligible sealed segments first, in journal sequence order,
+  and only the smallest oldest prefix needed to restore the limit. The active
+  write segment and all other evidence stores remain outside this exception.
+  Preserve verifiable continuity of the retained history and a durable receipt
+  identifying the removed sequence range and segment hashes. If integrity or
+  mandatory retention cannot be verified, deletion is blocked.
 - `ER-009 Evidence status`: explicit evidence status is mandatory.
 - `ER-010 Unknown`: fabricated default is forbidden.
 - `ER-011 Capability-first validation`: agent promotion does not replace capability validation.

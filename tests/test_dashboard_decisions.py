@@ -649,6 +649,69 @@ def test_snapshot_failure_withholds_prior_payload_and_recovers(
         server.server_close()
 
 
+def test_slow_decision_history_does_not_withhold_current_dashboard_state(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    config = {"installation_id": "TEST_ONLY", "repository_root": str(tmp_path)}
+    SERVER["snapshot"](config)
+    entered, release = Event(), Event()
+    calls = []
+
+    def blocked(_root: Path, _now: datetime) -> dict[str, object]:
+        calls.append("TEST_ONLY")
+        if len(calls) > 1:
+            return {"status": "DATA_UNAVAILABLE", "records": [], "findings": []}
+        entered.set()
+        assert release.wait(6)
+        return {"status": "TEST_ONLY_EXPIRED", "records": [], "findings": []}
+
+    namespace = SERVER["snapshot"].__globals__
+    monkeypatch.setitem(namespace, "decision_history", blocked)
+    monkeypatch.setitem(namespace, "MAX_DASHBOARD_DECISION_HISTORY_SECONDS", 0.05)
+    monkeypatch.setitem(namespace, "DECISION_HISTORY_JOB", None)
+    monkeypatch.setitem(namespace, "MAX_DASHBOARD_SNAPSHOT_SECONDS", 2)
+    server = SERVER["create_server"](config, port=0)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+
+    def get_state() -> tuple[int, dict[str, Any]]:
+        with closing(
+            http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=4)
+        ) as connection:
+            connection.request("GET", "/api/state")
+            response = connection.getresponse()
+            return response.status, json.loads(response.read())
+
+    try:
+        for expected_finding in (
+            "DASHBOARD_DECISION_HISTORY_TIMEOUT",
+            "DASHBOARD_DECISION_HISTORY_BUSY",
+        ):
+            status, state = get_state()
+            assert status == 200, state
+            assert entered.is_set()
+            assert state["execution_allowed"] is False
+            assert state["live_eligibility_status"] == "LIVE_ORDER_BLOCKED"
+            assert "market_history" in state["sources"]
+            assert state["decision_history"]["status"] == "UNAVAILABLE"
+            assert state["decision_history"]["records"] == []
+            assert state["decision_history"]["findings"] == [
+                {"source": "audit", "status": expected_finding}
+            ]
+        assert calls == ["TEST_ONLY"]
+        release.set()
+        namespace["DECISION_HISTORY_JOB"].result(timeout=2)
+        status, state = get_state()
+        assert status == 200
+        assert state["decision_history"]["status"] == "DATA_UNAVAILABLE"
+        assert calls == ["TEST_ONLY", "TEST_ONLY"]
+    finally:
+        release.set()
+        server.shutdown()
+        thread.join(timeout=5)
+        server.server_close()
+
+
 def test_stalled_market_read_is_bounded_and_cannot_borrow_another_selection(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

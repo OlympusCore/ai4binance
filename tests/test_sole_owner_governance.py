@@ -476,6 +476,8 @@ def _test_only_preceding_founding_rule(root: Path, *, operative: bool = True) ->
             data = re.sub(
                 rb"^version: .+$", b"version: 3.0.0", data, count=1, flags=re.M
             )
+            # Keep the predecessor distinct even when the candidate is Core 3.0.0.
+            data += b"\nTEST_ONLY preceding Core.\n"
         if path == sole_owner.CORE_PATH and not operative:
             data = data.replace(
                 sole_owner.INITIAL_AMENDMENT_CLAUSE.encode(),

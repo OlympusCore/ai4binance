@@ -2077,13 +2077,13 @@
       "authority_scope": "architecture_overview",
       "canonical_path": "docs/architecture/framework_architecture_overview.md",
       "document_status": "ACTIVE",
-      "expected_hash": "5b0ae1bdd7f2e98c19cb6f1c96de38195570f7a56741c015da744b501b307927",
+      "expected_hash": "e8507fcfc0456dbf912830b1daba2755d706708800bd01a69e1e3886e676a4ca",
       "lock_state": "LOCKED",
       "path": "docs/architecture/framework_architecture_overview.md",
-      "sha256": "5b0ae1bdd7f2e98c19cb6f1c96de38195570f7a56741c015da744b501b307927",
+      "sha256": "e8507fcfc0456dbf912830b1daba2755d706708800bd01a69e1e3886e676a4ca",
       "source_of_truth": true,
       "supersedes": [],
-      "version": "1.11.8"
+      "version": "1.12.0"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -2298,13 +2298,13 @@
       "authority_scope": "core_constitution",
       "canonical_path": "docs/governance/framework_core_vnext_governance.md",
       "document_status": "ACTIVE",
-      "expected_hash": "61ec0dae7f9607685e67f27ad17b8e56570fdeb8ca90bada1ea138a749a40cbe",
+      "expected_hash": "ee3cbc5e6964e7affb8f9c45e48efbd86b661ed8c41b05a6cf1fa2b23fe382d2",
       "lock_state": "LOCKED",
       "path": "docs/governance/framework_core_vnext_governance.md",
-      "sha256": "61ec0dae7f9607685e67f27ad17b8e56570fdeb8ca90bada1ea138a749a40cbe",
+      "sha256": "ee3cbc5e6964e7affb8f9c45e48efbd86b661ed8c41b05a6cf1fa2b23fe382d2",
       "source_of_truth": true,
       "supersedes": [],
-      "version": "2.0.17"
+      "version": "4.0.0"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -3613,12 +3613,12 @@
   "prospective_lock_grant": {
     "contract_version": "DocumentLockRegistration/v3",
     "grant": {
-      "path": "runtime/quality/dashboard-registry-update/owner-application-grant.json",
-      "sha256": "1b7b2c9a1650b800429560d9ddf7e457e7987ce1eb675ebcc4a49b1b50419f10"
+      "path": "runtime/artifacts/governance/document-lock/audit-segment-written-rule-20261125T194902Z/owner-application-grant.json",
+      "sha256": "29b5326e827d8c015d674538a3d2fa06c9c7abb65fd7b3392ff9458ed9d6e1c3"
     },
     "predecessor": {
-      "path": "runtime/quality/dashboard-registry-update/before/authority-context.json",
-      "sha256": "4a1b9a4d33b913d670eaedc09ff5fd94b8a12cfae605100296b77ba6c5d678a3"
+      "path": "runtime/artifacts/governance/document-lock/audit-segment-written-rule-20261125T194902Z/before/authority-context.json",
+      "sha256": "77265b7c11187638d68ed762bf239ba730a714fcf67d8acbef0d1fba9e3e0bd4"
     }
   },
   "schema_version": "1.0.0",

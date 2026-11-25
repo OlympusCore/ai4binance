@@ -2,7 +2,7 @@
 document_id: AI4B-ARCH-FRM-001
 title: AI4BINANCE Architecture Overview
 document_type: FRAMEWORK
-version: 1.11.8
+version: 1.12.0
 status: ACTIVE
 owner: Enterprise Knowledge Governance
 authority_level: NORMATIVE
@@ -69,6 +69,12 @@ route stays blocked. Governed parameter activation calls that route before writi
 parameters or emitting an activation success trace; a legacy approval object is
 insufficient. Missing or invalid inventory and mismatched object/action scopes deny.
 Route identity and inventory content participate in replay and approval scope binding.
+
+AuditCore applies the ER-008 retention boundary through the canonical trace
+journal. `src/ai4binance/events/journal_segments.py` validates the sealed segment
+index and persists FIFO removal receipts. `tests/test_traceability.py` verifies
+oldest-prefix selection, retained-chain continuity, and denial when mandatory
+retention clearance is unavailable.
 
 The existing coverage architecture report includes a core_view derived from the
 registered source paths and current coverage measurements. Shared files are counted

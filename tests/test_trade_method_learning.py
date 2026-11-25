@@ -452,16 +452,38 @@ def test_missing_forward_data_never_becomes_a_profit_case(tmp_path: Path) -> Non
     assert record.forward_net_pnl is None
     assert record.forward_trade_outcome is None
     assert "NOT_RECORDED" not in asdict(record.parameter_methods).values()
-    summary = (
-        ControlledLearningLoop(
-            LearningStore(tmp_path / "summary.json", tmp_path / "audit.jsonl"),
-            ControlledLearningEngine(),
-        )
-        .run(created_at=NOW, missed_opportunities=(record,))
-        .summary
+    store = LearningStore(tmp_path / "summary.json", tmp_path / "audit.jsonl")
+    loop = ControlledLearningLoop(store, ControlledLearningEngine())
+    first = loop.run(created_at=NOW, missed_opportunities=(record, record))
+    summary = first.summary
+    assert first.saved
+    assert tuple(lesson.code for lesson in summary.lessons) == (
+        "MISSED_INSUFFICIENT_EVIDENCE",
     )
-    assert any(item.code == "MISSED_INSUFFICIENT_EVIDENCE" for item in summary.lessons)
-    assert json.loads(summary.evidence_cases[0].payload_json)["forward_net_pnl"] is None
+    assert summary.lessons[0].evidence_count == 1
+    assert summary.evidence_cases == ()
+    assert summary.experiments == ()
+    assert not summary.execution_allowed
+    assert not summary.risk_change_allowed
+
+    loop = ControlledLearningLoop(store, ControlledLearningEngine())
+    for minute in range(1, 61):
+        observed_at = NOW + timedelta(minutes=minute)
+        repeated = loop.run(
+            created_at=observed_at,
+            missed_opportunities=(
+                replace(
+                    record,
+                    rejected_at=observed_at,
+                    signal_id=f"signal:{minute}",
+                    pre_veto_observation_id=f"pre-veto:{minute}",
+                ),
+            ),
+        )
+        assert not repeated.saved
+        assert repeated.summary.summary_id == summary.summary_id
+    assert not (tmp_path / "learning_cases").exists()
+    assert len(store.audit_path.read_text(encoding="utf-8").splitlines()) == 1
 
 
 def test_replay_closure_enters_learning_with_complete_parameter_provenance(

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import Future
 from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,6 +26,9 @@ MAX_DASHBOARD_DECISION_BYTES = 512_000
 MAX_DASHBOARD_RESPONSE_CHUNK_BYTES = 32_768
 MAX_DASHBOARD_SNAPSHOT_SECONDS = 5
 MAX_DASHBOARD_SERVICE_READ_SECONDS = 1
+MAX_DASHBOARD_DECISION_HISTORY_SECONDS = 2
+DECISION_HISTORY_LOCK = threading.Lock()
+DECISION_HISTORY_JOB: Future[dict] | None = None
 SERVICE_READ_LOCK = threading.Lock()
 SERVICE_READ_JOB = None
 PUBLIC_FILES = {
@@ -1538,6 +1542,41 @@ def decision_history(root, now):
     return result
 
 
+def dashboard_decision_history(root: Path, now: datetime) -> dict:
+    """Keep delayed audit storage from withholding current dashboard sources."""
+    global DECISION_HISTORY_JOB
+
+    with DECISION_HISTORY_LOCK:
+        job = None
+        if DECISION_HISTORY_JOB is None or DECISION_HISTORY_JOB.done():
+            job = Future()
+            DECISION_HISTORY_JOB = job
+
+            def work():
+                try:
+                    job.set_result(decision_history(root, now))
+                except Exception as error:
+                    job.set_exception(error)
+
+            threading.Thread(target=work, daemon=True).start()
+
+    finding = "DASHBOARD_DECISION_HISTORY_BUSY"
+    if job is not None:
+        try:
+            return job.result(timeout=MAX_DASHBOARD_DECISION_HISTORY_SECONDS)
+        except TimeoutError:
+            finding = "DASHBOARD_DECISION_HISTORY_TIMEOUT"
+        except Exception:
+            finding = "DASHBOARD_DECISION_HISTORY_UNAVAILABLE"
+    return {
+        "status": "UNAVAILABLE",
+        "records": [],
+        "findings": [{"source": "audit", "status": finding}],
+        "execution_allowed": False,
+        "live_eligibility_status": "LIVE_ORDER_BLOCKED",
+    }
+
+
 def dashboard_services(root, state, now):
     """Keep slow heartbeat files from withholding every other dashboard source."""
     global SERVICE_READ_JOB
@@ -1767,7 +1806,7 @@ def snapshot(config):
     result["operational_readiness"] = operational_readiness_projection(
         result["health_findings"], result["services"]
     )
-    result["decision_history"] = decision_history(root, now)
+    result["decision_history"] = dashboard_decision_history(root, now)
     validate_snapshot(result)
     return result
 

@@ -137,7 +137,7 @@ class ControlledLearningLoop:
                 transitions=raw_transitions,
             )
             lessons_saved = governed_lessons != before
-        if self.store.summary_path.exists():
+        if self.store is not None and self.store.summary_path.exists():
             current = json.loads(self.store.summary_path.read_text(encoding="utf-8"))
             # Content identity does not establish freshness after a new analysis.
             previous_at_raw = current.get("created_at")
@@ -158,10 +158,12 @@ class ControlledLearningLoop:
                     governed_lessons=governed_lessons,
                     lessons_saved=lessons_saved,
                 )
-        self.store.save(summary)
+        saved = self.store is not None
+        if saved:
+            self.store.save(summary)
         return LearningLoopResult(
             summary,
-            saved=True,
+            saved=saved,
             governed_lessons=governed_lessons,
             lessons_saved=lessons_saved,
         )

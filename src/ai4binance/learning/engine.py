@@ -33,6 +33,7 @@ from ai4binance.learning.models import (
 from ai4binance.reporting import to_primitive
 from ai4binance.research.backtesting.models import (
     BacktestResult,
+    MissedOpportunityCategory,
     MissedOpportunityRecord,
     TradeOutcome,
     TradeRecord,
@@ -59,10 +60,6 @@ class ControlledLearningEngine:
         trade_outcomes: tuple[TradeOutcome, ...] = (),
         missed_opportunities: tuple[MissedOpportunityRecord, ...] = (),
     ) -> LearningSummary:
-        counts: dict[str, int] = {}
-        cases: dict[str, LearningEvidenceCase] = {}
-        verified_refs: set[str] = set()
-        performance_refs: dict[str, list[str]] = {}
         outcomes = (
             *trade_outcomes,
             *(
@@ -82,38 +79,12 @@ class ControlledLearningEngine:
                 )
             ),
         )
+        counts, cases, verified_refs = self._missed_evidence(missed, created_at)
         for outcome in outcomes:
             case = self._outcome_case(outcome)
             cases[case.sha256] = case
             if self._verified_outcome(outcome, created_at):
                 verified_refs.add(case.evidence_ref)
-        for record in missed:
-            category = str(record.counterfactual_result)
-            tags = [f"MISSED_{category}"]
-            if category == "BAD_BLOCK":
-                tags.extend(
-                    (
-                        "IMPROVEMENT_CANDIDATE",
-                        *(f"BAD_BLOCK_{blocker}" for blocker in record.blockers),
-                    )
-                )
-            if isinstance(record, MissedOpportunityRecord):
-                case = LearningEvidenceCase(
-                    "MISSED_OPPORTUNITY", json.dumps(to_primitive(record)), tuple(tags)
-                )
-                cases[case.sha256] = case
-                if (
-                    record.decision_evidence.status == "RECORDED_AT_DECISION"
-                    and record.decision_evidence.as_of is not None
-                    and record.decision_evidence.as_of <= record.rejected_at
-                    and record.forward_trade_outcome is not None
-                    and self._verified_outcome(record.forward_trade_outcome, created_at)
-                ):
-                    verified_refs.add(case.evidence_ref)
-            else:
-                # Legacy aggregate evidence cannot claim a complete trade case.
-                for tag in tags:
-                    self._add(counts, tag, 1)
         for case in cases.values():
             for tag in case.tags:
                 self._add(counts, tag, 1)
@@ -236,6 +207,51 @@ class ControlledLearningEngine:
             profitability_loop=profitability_loop,
             evidence_cases=tuple(cases[key] for key in sorted(cases)),
         )
+
+    @classmethod
+    def _missed_evidence(
+        cls, missed: tuple[MissedOpportunityRecord, ...], created_at: datetime
+    ) -> tuple[dict[str, int], dict[str, LearningEvidenceCase], set[str]]:
+        counts: dict[str, int] = {}
+        cases: dict[str, LearningEvidenceCase] = {}
+        verified_refs: set[str] = set()
+        unresolved_refs: set[str] = set()
+        for record in missed:
+            if isinstance(record, MissedOpportunityRecord) and (
+                record.forward_trade_outcome is None
+                or record.counterfactual_result
+                is MissedOpportunityCategory.INSUFFICIENT_EVIDENCE
+            ):
+                unresolved_refs.add(record.pre_veto_observation_id)
+                continue
+            category = str(record.counterfactual_result)
+            tags = [f"MISSED_{category}"]
+            if category == "BAD_BLOCK":
+                tags.extend(
+                    (
+                        "IMPROVEMENT_CANDIDATE",
+                        *(f"BAD_BLOCK_{blocker}" for blocker in record.blockers),
+                    )
+                )
+            if isinstance(record, MissedOpportunityRecord):
+                case = LearningEvidenceCase(
+                    "MISSED_OPPORTUNITY", json.dumps(to_primitive(record)), tuple(tags)
+                )
+                cases[case.sha256] = case
+                if (
+                    record.decision_evidence.status == "RECORDED_AT_DECISION"
+                    and record.decision_evidence.as_of is not None
+                    and record.decision_evidence.as_of <= record.rejected_at
+                    and record.forward_trade_outcome is not None
+                    and cls._verified_outcome(record.forward_trade_outcome, created_at)
+                ):
+                    verified_refs.add(case.evidence_ref)
+            else:
+                # Legacy aggregate evidence cannot claim a complete trade case.
+                for tag in tags:
+                    cls._add(counts, tag, 1)
+        cls._add(counts, "MISSED_INSUFFICIENT_EVIDENCE", len(unresolved_refs))
+        return counts, cases, verified_refs
 
     @staticmethod
     def _outcome_case(outcome: TradeOutcome) -> LearningEvidenceCase:

@@ -1,6 +1,6 @@
 document_id: AI4B-GOV-FABRIC-001
 fabric_id: AI4B-GOV-FABRIC-001
-version: 1.4.6
+version: 1.4.7
 status: ACTIVE
 authority_layer: L4_REPOSITORY_STANDARDS_CONTROLS_QUALITY_POLICIES
 authority_effect: IMPLEMENTATION
@@ -145,7 +145,7 @@ repository_git:
   rule_id: AI4B-GOV-GIT-001
   core_ref: docs/governance/framework_core_vnext_governance.md
   core_section: '3.2'
-  core_sha256: 61ec0dae7f9607685e67f27ad17b8e56570fdeb8ca90bada1ea138a749a40cbe
+  core_sha256: ee3cbc5e6964e7affb8f9c45e48efbd86b661ed8c41b05a6cf1fa2b23fe382d2
   policy_ref: docs/governance/policy_manifest_governance.md
   policy_sha256: b4b4d961e4c9157193872650323bdbf00d7dc1ed0a6043042b9a506365242aaa
   canonical_root: C:/vscode-projects/ai4binance

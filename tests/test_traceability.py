@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -10,11 +11,16 @@ from ai4binance.events import (
     CanonicalTraceJournal,
     CanonicalTraceRecord,
     ConsequentialTraceKind,
+    DiskEventJournal,
+    EventJournalCorruptionError,
     TraceabilityRequirement,
     TraceabilityStatus,
     canonical_trace_journal_path,
     canonical_trace_sha256,
 )
+from ai4binance.events import journal as event_journal
+from ai4binance.events import traceability as trace_journal
+from ai4binance.events.journal_segments import JournalPruneEntry, JournalSegmentStore
 
 NOW = datetime(2026, 8, 30, 9, 0, tzinfo=UTC)
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
@@ -364,6 +370,140 @@ def test_traceability_audit_blocks_missing_requirement(tmp_path: Path) -> None:
     assert "CANONICAL_TRACE_JOURNAL_EMPTY" in audit.blockers
     assert "CANONICAL_TRACE_REQUIREMENT_MISSING" in audit.blockers
     assert len(audit.missing_requirements) == 1
+
+
+def _rollover_trace(sequence: int) -> CanonicalTraceRecord:
+    return CanonicalTraceRecord.create(
+        trace_id=f"trace:test-only:{sequence}",
+        trace_kind=ConsequentialTraceKind.DECISION,
+        subject_ref=f"test-only:{sequence}",
+        subject_type="DECISION_PROVENANCE_RECORD",
+        occurred_at=NOW,
+        event_name="DECISION_PROVENANCE_RECORDED",
+        event_status="NO_TRADE",
+        evidence_refs=("test-only:trace-rollover",),
+        subject_sha256=canonical_trace_sha256(sequence),
+    )
+
+
+def test_canonical_rollover_keeps_legacy_bytes_and_continues_chain_after_restart(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = canonical_trace_journal_path(tmp_path)
+    journal = CanonicalTraceJournal(path, durable=True)
+    records = tuple(_rollover_trace(i) for i in range(1, 4))
+    first = journal.append(records[0])
+    original = path.read_bytes()
+    monkeypatch.setattr(event_journal, "_TARGET_SEGMENT_BYTES", len(original) + 1)
+    directory = path.with_suffix(path.suffix + ".segments")
+    directory.mkdir()
+    # A crash before index publication may leave just the empty next segment.
+    (directory / "segment_000001.jsonl").touch()
+
+    second = journal.append(records[1])
+    DiskEventJournal(path, roll_segments=True).checkpoint(created_at=NOW)
+    third = CanonicalTraceJournal(path).append(records[2])
+    restored = DiskEventJournal(path, roll_segments=True).recover()
+
+    assert path.read_bytes() == original
+    assert second.previous_hash == first.event_hash
+    assert third.previous_hash == second.event_hash
+    assert restored.events == (first, second, third)
+    assert restored.events_after_checkpoint == (third,)
+    assert CanonicalTraceJournal(path).records() == records
+    assert not journal.append_if_absent(records[0])
+    with pytest.raises(EventJournalCorruptionError, match="segment-aware"):
+        DiskEventJournal(path).load()
+
+
+@pytest.mark.parametrize(
+    "failure", ["sealed", "missing", "index", "orphan", "directory"]
+)
+def test_canonical_rollover_rejects_missing_or_changed_history_even_when_cached(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    path = canonical_trace_journal_path(tmp_path)
+    journal = CanonicalTraceJournal(path)
+    journal.append(_rollover_trace(1))
+    monkeypatch.setattr(event_journal, "_TARGET_SEGMENT_BYTES", 256)
+    journal.append(_rollover_trace(2))
+    directory = path.with_suffix(path.suffix + ".segments")
+    match failure:
+        case "sealed":
+            path.write_bytes(path.read_bytes().replace(b"NO_TRADE", b"NO-TRADE", 1))
+        case "missing":
+            (directory / "segment_000001.jsonl").unlink()
+        case "index":
+            (directory / "head.json").unlink()
+        case "orphan":
+            (directory / "segment_000002.jsonl").write_bytes(b"TEST_ONLY\n")
+        case "directory":
+            directory.rename(tmp_path / "test_only_missing_archive")
+    with pytest.raises(EventJournalCorruptionError):
+        journal.records()
+    with pytest.raises(EventJournalCorruptionError):
+        journal.append(_rollover_trace(3))
+
+
+def test_canonical_fifo_removes_only_needed_prefix_and_keeps_sequence(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = canonical_trace_journal_path(tmp_path)
+    journal = CanonicalTraceJournal(path, durable=True)
+    monkeypatch.setattr(event_journal, "_TARGET_SEGMENT_BYTES", 256)
+    first, second, third = (journal.append(_rollover_trace(i)) for i in range(1, 4))
+    store = JournalSegmentStore(path, durable=True)
+    layout = store.layout()
+    second_path, _ = layout.sealed[1]
+    limit = second_path.stat().st_size + layout.active.stat().st_size
+    monkeypatch.setattr(trace_journal, "_CANONICAL_RETENTION_BYTES", limit)
+    with pytest.raises(PermissionError, match="mandatory retention"):
+        journal.prune(tmp_path, retention_cleared=lambda _: False)
+    assert path.exists()
+    assert not tuple(store.directory.glob("prune_*.json"))
+
+    authorized = journal.prune(tmp_path, retention_cleared=lambda _: True)
+    assert [entry.segment for entry in authorized] == [0]
+    assert not path.exists()
+    assert second_path.exists()
+    receipt = json.loads((store.directory / "prune_000000.json").read_bytes())
+    assert receipt["removed"][0]["sha256"] == layout.sealed[0][1]
+    assert receipt["removed"][0]["last_sequence"] == first.sequence
+    assert journal.prune(tmp_path, retention_cleared=lambda _: False) == ()
+    fourth = CanonicalTraceJournal(path).append(_rollover_trace(4))
+    assert fourth.sequence == 4
+    assert fourth.previous_hash == third.event_hash
+    assert DiskEventJournal(path, roll_segments=True).load() == (second, third, fourth)
+
+
+def test_canonical_fifo_resumes_interrupted_deletion_only_with_clearance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = canonical_trace_journal_path(tmp_path)
+    journal = CanonicalTraceJournal(path, durable=True)
+    monkeypatch.setattr(event_journal, "_TARGET_SEGMENT_BYTES", 256)
+    journal.append(_rollover_trace(1))
+    newest = journal.append(_rollover_trace(2))
+    store = JournalSegmentStore(path, durable=True)
+    limit = store.layout().active.stat().st_size
+    monkeypatch.setattr(trace_journal, "_CANONICAL_RETENTION_BYTES", limit)
+
+    def interrupt(_: JournalSegmentStore, entry: JournalPruneEntry) -> None:
+        assert entry.segment == 0
+        raise OSError("test-only interrupted deletion")
+
+    with monkeypatch.context() as interrupted:
+        interrupted.setattr(JournalSegmentStore, "remove_pruned", interrupt)
+        with pytest.raises(OSError, match="interrupted deletion"):
+            journal.prune(tmp_path, retention_cleared=lambda _: True)
+    assert path.exists()
+    assert DiskEventJournal(path, roll_segments=True).load() == (newest,)
+    with pytest.raises(PermissionError, match="mandatory retention"):
+        journal.prune(tmp_path, retention_cleared=lambda _: False)
+    assert path.exists()
+    assert len(journal.prune(tmp_path, retention_cleared=lambda _: True)) == 1
+    assert not path.exists()
+    assert len(tuple(store.directory.glob("prune_*.json"))) == 1
 
 
 def test_canonical_trace_record_rejects_governed_change_without_path() -> None:

@@ -68,7 +68,7 @@ class FuturesMultiTimeframeBacktestReport:
 
 @dataclass(frozen=True, slots=True)
 class FuturesMultiTimeframeBacktestRunner:
-    """Run and persist each configured timeframe as a distinct backtest."""
+    """Keep timeframe evidence in the report unless given a learning store."""
 
     artifact_root: Path
     learning_store: LearningStore | None = None
@@ -126,18 +126,8 @@ class FuturesMultiTimeframeBacktestRunner:
             )
 
         learning = (
-            ControlledLearningLoop(
-                store=self.learning_store
-                or LearningStore(
-                    self.artifact_root / "learning_summary.json",
-                    self.artifact_root / "learning_audit.jsonl",
-                ),
-                engine=ControlledLearningEngine(),
-            )
-            .run(
-                created_at=timestamp,
-                backtests=tuple(all_backtests),
-            )
+            ControlledLearningLoop(self.learning_store, ControlledLearningEngine())
+            .run(created_at=timestamp, backtests=tuple(all_backtests))
             .summary
         )
         symbol = ordered[0].symbol
@@ -202,7 +192,10 @@ class FuturesMultiTimeframeBacktestRunner:
         directory = self.artifact_root / symbol
         directory.mkdir(parents=True, exist_ok=True)
         encoded = (
-            json.dumps(payload, ensure_ascii=True, indent=2, sort_keys=True) + "\n"
+            json.dumps(
+                payload, ensure_ascii=True, separators=(",", ":"), sort_keys=True
+            )
+            + "\n"
         ).encode("utf-8")
         digest = hashlib.sha256(encoded).hexdigest()
         path = directory / f"{created_at:%Y%m%dT%H%M%SZ}-{digest[:16]}.json"

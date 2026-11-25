@@ -457,6 +457,10 @@ def test_runner_persists_separate_timeframes_and_advisory_learning(
     )
     assert payload["second_brain_learning"]["risk_change_allowed"] is False
     assert payload["execution_allowed"] is False
+    assert payload["live_eligibility_status"] == "LIVE_ORDER_BLOCKED"
+    assert not (tmp_path / "learning_cases").exists()
+    assert not (tmp_path / "learning_summary.json").exists()
+    assert not (tmp_path / "learning_audit.jsonl").exists()
 
 
 def test_runner_rejects_incomplete_timeframe_set(tmp_path: Path) -> None:
@@ -869,9 +873,7 @@ def test_successful_cycle_persists_datasets_learning_and_safe_tuning_failure(
     monkeypatch.setattr(
         futures_multitf,
         "FuturesMultiTimeframeBacktestRunner",
-        lambda _root, *, learning_store: SimpleNamespace(
-            run=lambda *_args, **_kwargs: report
-        ),
+        lambda _root: SimpleNamespace(run=lambda *_args, **_kwargs: report),
     )
     monkeypatch.setattr(
         futures_multitf,

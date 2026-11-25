@@ -8,16 +8,19 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
+from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 
 from ai4binance.events.journal import DiskEventJournal
+from ai4binance.events.journal_segments import JournalPruneEntry
 from ai4binance.events.models import DomainEvent
 
 _TRACE_EVENT_TYPE = "CONSEQUENTIAL_TRACE_RECORDED"
 _TRACE_AGGREGATE_ID = "AI4BINANCE_CANONICAL_TRACE_JOURNAL"
 _TRACE_NAME_RE = re.compile(r"^[A-Z][A-Z0-9_]{1,127}$")
 _SHA256_RE = re.compile(r"^[a-f0-9]{64}$")
+_CANONICAL_RETENTION_BYTES = 100 * 1024 * 1024
 
 
 class ConsequentialTraceKind(StrEnum):
@@ -462,12 +465,13 @@ class CanonicalTraceJournal:
             records = record_factory(observed)
             events: list[DomainEvent] = []
             previous_hash = history[-1].event_hash if history else "GENESIS"
+            next_sequence = history[-1].sequence + 1 if history else 1
             for record in records:
                 if record.trace_id in identities:
                     raise ValueError("canonical trace_id already exists in journal")
                 identities.add(record.trace_id)
                 event = record.to_domain_event(
-                    sequence=len(history) + len(events) + 1,
+                    sequence=next_sequence + len(events),
                     previous_hash=previous_hash,
                 )
                 if CanonicalTraceRecord.from_domain_event(event) != record:
@@ -480,11 +484,32 @@ class CanonicalTraceJournal:
 
         return self._journal().append_batch(build)
 
+    def prune(
+        self,
+        repository_root: Path,
+        *,
+        retention_cleared: Callable[[JournalPruneEntry], bool],
+    ) -> tuple[JournalPruneEntry, ...]:
+        """Apply ER-008 only to its journal and freshly cleared sealed segments."""
+        if self.path.resolve() != canonical_trace_journal_path(repository_root):
+            raise ValueError(
+                "FIFO retention applies only to the canonical audit event journal"
+            )
+        return self._journal().prune_sealed_prefix(
+            retained_limit_bytes=_CANONICAL_RETENTION_BYTES,
+            retention_cleared=retention_cleared,
+        )
+
     def append_if_absent(self, record: CanonicalTraceRecord) -> bool:
-        if any(existing.trace_id == record.trace_id for existing in self.records()):
-            return False
-        self.append(record)
-        return True
+        return bool(
+            self.append_batch_factory(
+                lambda history: (
+                    ()
+                    if any(existing.trace_id == record.trace_id for existing in history)
+                    else (record,)
+                )
+            )
+        )
 
     def records(self) -> tuple[CanonicalTraceRecord, ...]:
         records = tuple(
@@ -525,7 +550,12 @@ class CanonicalTraceJournal:
         )
 
     def _journal(self) -> DiskEventJournal:
-        return DiskEventJournal(self.path.resolve(), durable=self.durable)
+        return _canonical_disk_journal(self.path.resolve(), self.durable)
+
+
+@lru_cache(maxsize=4)
+def _canonical_disk_journal(path: Path, durable: bool) -> DiskEventJournal:
+    return DiskEventJournal(path, durable=durable, roll_segments=True)
 
 
 def _json_text_tuple(value: object, label: str) -> tuple[str, ...]:
