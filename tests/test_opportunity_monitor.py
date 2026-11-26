@@ -870,6 +870,7 @@ def test_each_timeframe_has_separate_checksum_verified_quality(tmp_path: Path) -
             (snapshot,),
             cycle_id="test",
             timeframe=tf,
+            feature_evidence_root=tmp_path,
         ).candidates[0]
         for tf in MARKET_TIMEFRAMES["SPOT"]
     ]

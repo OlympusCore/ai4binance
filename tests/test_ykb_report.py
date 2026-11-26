@@ -2889,6 +2889,7 @@ def test_ykb_consumes_latest_market_wide_radar_snapshot_by_default(
         (_canonical_radar_market_snapshot(),),
         cycle_id="ykb-market-wide",
         observed_at=NOW,
+        feature_evidence_root=settings.evidence_artifact_directory,
     )
     write_opportunity_radar_snapshot(
         radar,

@@ -27,6 +27,9 @@ SQL_OWNERS = {
     "src/ai4binance/governance/capability_store.py": (
         "tests/test_governance_capability_store.py"
     ),
+    "src/ai4binance/infrastructure/persistence/candlestick_features.py": (
+        "tests/test_candlestick_features.py"
+    ),
     "src/ai4binance/infrastructure/persistence/memory_projection.py": (
         "tests/test_memory_projection.py"
     ),

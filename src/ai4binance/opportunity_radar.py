@@ -8,11 +8,14 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import datetime
-from decimal import Decimal
+from datetime import UTC, datetime
+from decimal import Decimal, getcontext
 from itertools import pairwise
+from pathlib import Path
 
 from ai4binance.domain import Action, SetupTier
+from ai4binance.domain.candlestick import CANDLESTICK_GEOMETRY_VERSION
+from ai4binance.domain.market_data import MarketDataProvenance
 from ai4binance.domain.opportunity_observation import (
     OpportunityBias,
     OpportunityLifecycleState,
@@ -21,7 +24,15 @@ from ai4binance.domain.opportunity_observation import (
     estimate_measurable_trade_plan,
 )
 from ai4binance.indicators import atr, relative_volume, session_vwap
+from ai4binance.infrastructure.persistence.candlestick_features import (
+    FEATURE_REF_PREFIX,
+    CandlestickFeatureError,
+    CandlestickFeatureStore,
+)
 from ai4binance.opportunity_intelligence import (
+    CANDLESTICK_ATR_PERIOD,
+    CANDLESTICK_RECENT_RANGE_WINDOW,
+    CANDLESTICK_VOLUME_WINDOW,
     PRIMARY_OPPORTUNITY_TIMEFRAMES,
     TIMEFRAME_DURATIONS,
     CandlestickPattern,
@@ -29,6 +40,7 @@ from ai4binance.opportunity_intelligence import (
     MultiTimeframeDiagnostic,
     analyze_candlestick,
     build_multi_timeframe_diagnostic,
+    candle_window_sha256,
     detect_chart_pattern,
 )
 from ai4binance.opportunity_policy import classify_opportunity_grade
@@ -38,6 +50,7 @@ from ai4binance.strategies.rules import setup_pattern_type
 ZERO = Decimal("0")
 REQUIRED_DEEP_SCAN_TIMEFRAMES = PRIMARY_OPPORTUNITY_TIMEFRAMES
 PRIMARY_SETUP_TIMEFRAME = "15m"
+RADAR_POLICY_VERSION = "opportunity-radar-policy:v1"
 
 
 class VWAPOpportunityEvaluator:
@@ -270,6 +283,17 @@ class OpportunityRadarCandidate:
         ):
             raise ValueError("opportunity radar score components are invalid")
 
+    @property
+    def candlestick_feature_ref(self) -> str | None:
+        return next(
+            (
+                ref
+                for ref in self.supporting_evidence
+                if ref.startswith(FEATURE_REF_PREFIX)
+            ),
+            None,
+        )
+
     def to_inbox_item(self) -> dict[str, object]:
         return {
             "market": self.market,
@@ -377,6 +401,7 @@ def build_opportunity_radar_snapshot(
     observed_at: datetime | None = None,
     market: str = "SPOT",
     timeframe: str | None = None,
+    feature_evidence_root: Path = Path("runtime/artifacts"),
 ) -> OpportunityRadarSnapshot:
     """Build a deterministic radar snapshot from canonical candle snapshots."""
     source_snapshots = tuple(snapshots)
@@ -385,6 +410,7 @@ def build_opportunity_radar_snapshot(
     if not source_snapshots:
         raise ValueError("opportunity radar requires at least one market snapshot")
     observed = observed_at or max(snapshot.created_at for snapshot in source_snapshots)
+    store = CandlestickFeatureStore(feature_evidence_root)
     candidates = tuple(
         _candidate_from_snapshot(
             snapshot,
@@ -392,6 +418,7 @@ def build_opportunity_radar_snapshot(
             decision_time=observed,
             timeframe=timeframe or PRIMARY_SETUP_TIMEFRAME,
             explicit_timeframe=timeframe is not None,
+            feature_store=store,
         )
         for snapshot in source_snapshots
     )
@@ -415,7 +442,7 @@ def build_opportunity_radar_snapshot(
             snapshot.snapshot_id for snapshot in source_snapshots
         ),
         universe_version="canonical-market-snapshot:v1",
-        policy_version="opportunity-radar-policy:v1",
+        policy_version=RADAR_POLICY_VERSION,
         candidates=candidates,
         blockers=blockers,
         status="READY"
@@ -431,6 +458,7 @@ def _candidate_from_snapshot(
     decision_time: datetime,
     timeframe: str = PRIMARY_SETUP_TIMEFRAME,
     explicit_timeframe: bool = False,
+    feature_store: CandlestickFeatureStore,
 ) -> OpportunityRadarCandidate:
     from ai4binance.core.contracts.core_observation import consume_core_output
 
@@ -447,6 +475,7 @@ def _candidate_from_snapshot(
             decision_time=decision_time,
             timeframe=timeframe,
             explicit_timeframe=explicit_timeframe,
+            feature_store=feature_store,
         ),
     )
 
@@ -459,6 +488,7 @@ def _candidate_with_diagnostic(
     decision_time: datetime,
     timeframe: str,
     explicit_timeframe: bool,
+    feature_store: CandlestickFeatureStore,
 ) -> OpportunityRadarCandidate:
     duration = TIMEFRAME_DURATIONS[timeframe]
     primary = tuple(
@@ -488,6 +518,17 @@ def _candidate_with_diagnostic(
             blockers=canonical_blockers,
             timeframe=timeframe if explicit_timeframe else "UNSPECIFIED",
         )
+    try:
+        feature = feature_store.get_or_commit(
+            _candlestick_binding(snapshot, primary, market, timeframe, decision_time),
+            source_snapshot_id=snapshot.snapshot_id,
+            calculate=lambda: analyze_candlestick(primary),
+        )
+    except CandlestickFeatureError as error:
+        return _blocked_candidate(
+            snapshot, market=market, blockers=(str(error),), timeframe=timeframe
+        )
+    candlestick = feature.evidence
     closed = {
         reference.timeframe: tuple(
             candle
@@ -511,7 +552,6 @@ def _candidate_with_diagnostic(
         structure_aligned=structure_aligned,
         htf_aligned=htf_aligned,
     )
-    candlestick = analyze_candlestick(primary)
     pattern = detect_chart_pattern(
         primary,
         timeframe=timeframe,
@@ -543,7 +583,8 @@ def _candidate_with_diagnostic(
         opportunity_id=(
             f"opportunity:{snapshot.snapshot_id}:"
             f"{timeframe + ':' if explicit_timeframe else ''}"
-            f"{opportunity.setup_name}:{direction}"
+            f"{opportunity.setup_name}:{direction}:{RADAR_POLICY_VERSION}:"
+            f"{feature.reference.removeprefix(FEATURE_REF_PREFIX)}"
         ),
         symbol=snapshot.symbol,
         market=market,
@@ -562,6 +603,8 @@ def _candidate_with_diagnostic(
             dict.fromkeys(
                 (
                     f"snapshot:{snapshot.snapshot_id}",
+                    feature.reference,
+                    f"policy:{RADAR_POLICY_VERSION}",
                     *opportunity.evidence,
                     "CANONICAL_TIMEFRAMES=15m,1h,4h",
                     f"MTF_ALIGNMENT={diagnostic.alignment_status.value}",
@@ -622,6 +665,100 @@ def _candidate_with_diagnostic(
         ),
         multi_timeframe_diagnostic=diagnostic,
     )
+
+
+def _candlestick_binding(
+    snapshot: MarketSnapshot,
+    primary: tuple[OHLCVCandle, ...],
+    market: str,
+    timeframe: str,
+    cutoff: datetime,
+) -> dict[str, object]:
+    if (
+        snapshot.market_type != market.upper()
+        or not snapshot.exchange.strip()
+        or timeframe not in snapshot.timeframes
+    ):
+        raise CandlestickFeatureError("CANDLESTICK_FEATURE_SOURCE_IDENTITY_MISMATCH")
+    if snapshot.provenance_class not in {
+        MarketDataProvenance.LIVE_SOURCE,
+        MarketDataProvenance.HISTORICAL_REAL,
+        MarketDataProvenance.RECORDED_REPLAY,
+        MarketDataProvenance.TEST_FIXTURE,
+    }:
+        raise CandlestickFeatureError(
+            "CANDLESTICK_FEATURE_SOURCE_PROVENANCE_UNVERIFIED"
+        )
+    if len(primary) < 2:
+        raise CandlestickFeatureError("CANDLESTICK_FEATURE_HISTORY_INSUFFICIENT")
+    duration = TIMEFRAME_DURATIONS[timeframe]
+    if any(b.timestamp - a.timestamp != duration for a, b in pairwise(primary)):
+        raise CandlestickFeatureError("CANDLESTICK_FEATURE_INPUT_GAP")
+    window_sha256 = candle_window_sha256(primary)
+    freshness = snapshot.data_freshness.get(timeframe)
+    scope = freshness if isinstance(freshness, Mapping) else {}
+    closed_at = primary[-1].timestamp + duration
+    available_at = _candlestick_available_at(scope.get("available_at"), closed_at)
+    if available_at > cutoff or (
+        snapshot.provenance_class is MarketDataProvenance.LIVE_SOURCE
+        and snapshot.created_at > cutoff
+    ):
+        raise CandlestickFeatureError("CANDLESTICK_FEATURE_UNAVAILABLE_AT_CUTOFF")
+    revision = (
+        scope.get("dataset_revision_id")
+        or scope.get("dataset_sha256")
+        or snapshot.market_metadata.get("dataset_revision_id")
+    )
+    lineage = snapshot.market_metadata.get("source_lineage")
+    frame_lineage = lineage.get(timeframe) if isinstance(lineage, Mapping) else None
+    source = (
+        scope.get("source")
+        or (frame_lineage.get("source") if isinstance(frame_lineage, Mapping) else None)
+        or snapshot.market_metadata.get("source")
+    )
+    return {
+        "rule_version": CANDLESTICK_GEOMETRY_VERSION,
+        "exchange": snapshot.exchange.upper(),
+        "market": snapshot.market_type,
+        "symbol": snapshot.symbol,
+        "timeframe": timeframe,
+        "provenance_class": snapshot.provenance_class.value,
+        "historical_live_availability_verified": False,
+        "source": source if isinstance(source, str) else snapshot.exchange.upper(),
+        "dataset_revision_id": revision
+        if isinstance(revision, str)
+        else f"window:{window_sha256}",
+        "input_window_start": primary[0].timestamp.astimezone(UTC).isoformat(),
+        "input_window_end_exclusive": closed_at.astimezone(UTC).isoformat(),
+        "input_count": len(primary),
+        "input_sha256": window_sha256,
+        "event_at": primary[-1].timestamp.astimezone(UTC).isoformat(),
+        "available_at": available_at.astimezone(UTC).isoformat(),
+        "data_quality": snapshot.data_quality.value,
+        "parameters": {
+            "atr_period": CANDLESTICK_ATR_PERIOD,
+            "recent_range_window": CANDLESTICK_RECENT_RANGE_WINDOW,
+            "volume_window": CANDLESTICK_VOLUME_WINDOW,
+            "decimal_precision": getcontext().prec,
+            "decimal_rounding": getcontext().rounding,
+        },
+    }
+
+
+def _candlestick_available_at(declared: object, closed_at: datetime) -> datetime:
+    if declared is None:
+        return closed_at
+    try:
+        timestamp = (
+            datetime.fromisoformat(declared) if isinstance(declared, str) else declared
+        )
+        if not isinstance(timestamp, datetime) or timestamp.utcoffset() is None:
+            raise ValueError
+    except ValueError as error:
+        raise CandlestickFeatureError(
+            "CANDLESTICK_FEATURE_SOURCE_TIME_INVALID"
+        ) from error
+    return max(timestamp, closed_at)
 
 
 def _canonical_snapshot_blockers(

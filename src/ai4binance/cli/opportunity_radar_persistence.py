@@ -48,7 +48,7 @@ def write_opportunity_radar_snapshot(
         event_id = opportunity_event_id(
             candidate.opportunity_id,
             event_type,
-            candidate.observed_at,
+            snapshot.observed_at,
             candidate.source_snapshot_id,
         )
         ledger.append(
@@ -57,7 +57,7 @@ def write_opportunity_radar_snapshot(
                 event_type=event_type,
                 opportunity_id=candidate.opportunity_id,
                 lifecycle_state=state,
-                event_time=candidate.observed_at,
+                event_time=snapshot.observed_at,
                 cycle_id=snapshot.cycle_id,
                 snapshot_id=candidate.source_snapshot_id,
                 reason_codes=(

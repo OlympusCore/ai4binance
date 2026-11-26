@@ -1077,6 +1077,7 @@ def test_canonical_radar_snapshot_builds_setup_evidence_without_live_authority(
         (_multi_timeframe_snapshot(),),
         cycle_id="cycle-1",
         observed_at=START + timedelta(hours=21),
+        feature_evidence_root=tmp_path,
     )
     latest_path = write_opportunity_radar_snapshot(
         radar,
@@ -1224,7 +1225,9 @@ def test_opportunity_radar_blocks_invalid_snapshot_quality_and_price() -> None:
     assert "CANONICAL_LATEST_PRICE_UNAVAILABLE" in radar.candidates[0].blockers
 
 
-def test_opportunity_radar_trade_plan_fails_closed_for_invalid_levels() -> None:
+def test_opportunity_radar_trade_plan_fails_closed_for_invalid_levels(
+    tmp_path: Path,
+) -> None:
     base = _multi_timeframe_snapshot()
     rows = tuple(
         OHLCVCandle(
@@ -1262,6 +1265,7 @@ def test_opportunity_radar_trade_plan_fails_closed_for_invalid_levels() -> None:
         (low_price,),
         cycle_id="low-price",
         observed_at=START + timedelta(hours=21),
+        feature_evidence_root=tmp_path,
     )
 
     assert radar.candidates[0].entry == "PENDING_VALIDATED_LEVEL"

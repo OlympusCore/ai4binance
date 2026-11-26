@@ -936,6 +936,7 @@ def _run_research_or_analysis(
             cycle_id=snapshot.snapshot_id,
             observed_at=snapshot.created_at,
             market=snapshot.market_type.upper(),
+            feature_evidence_root=settings.evidence_artifact_directory,
         )
         opportunity_radar_duration_ns = perf_counter_ns() - opportunity_radar_started_ns
         opportunity_radar_path = write_opportunity_radar_snapshot(

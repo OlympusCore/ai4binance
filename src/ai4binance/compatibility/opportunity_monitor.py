@@ -38,6 +38,7 @@ from ai4binance.opportunity_intelligence import (
     ChartPatternLifecycleState,
     OpportunityEventType,
     OpportunityLifecycleEvent,
+    candle_window_sha256,
     detect_chart_pattern,
     opportunity_event_id,
 )
@@ -47,6 +48,7 @@ from ai4binance.opportunity_outcomes import (
     evaluate_opportunity_outcome,
 )
 from ai4binance.opportunity_radar import (
+    RADAR_POLICY_VERSION,
     VWAPOpportunityEvaluator,
     build_opportunity_radar_snapshot,
 )
@@ -66,6 +68,7 @@ SAFE_STATE: dict[str, object] = {
 }
 FuturesBuilder = Callable[[MarketSnapshot, str], dict[str, object]]
 _MAX_UNIVERSE_OPPORTUNITIES = 100
+_TEST_ARCHIVE_SOURCES = frozenset({"FIXTURE", "LOCAL_TEST", "TEST_FIXTURE"})
 
 
 def monitor_directory(root: Path, market: str, symbol: str) -> Path:
@@ -230,8 +233,14 @@ def _snapshot(
     identity: str,
 ) -> MarketSnapshot:
     prices = [rows[-1].close for rows in candles.values() if rows]
+    fixture = any(
+        isinstance(frame, Mapping) and frame.get("source") in _TEST_ARCHIVE_SOURCES
+        for frame in freshness.values()
+    )
     return MarketSnapshot(
-        provenance_class=MarketDataProvenance.HISTORICAL_REAL,
+        provenance_class=MarketDataProvenance.TEST_FIXTURE
+        if fixture
+        else MarketDataProvenance.HISTORICAL_REAL,
         snapshot_id=identity,
         created_at=now,
         exchange="Binance",
@@ -314,7 +323,7 @@ def inspect_market_data(
                 start_at=now - duration * (limit + 2),
                 end_at=now,
             )
-            if archive.manifest(symbol, tf).sha256 != manifest.sha256:
+            if archive.manifest(symbol, tf) != manifest:
                 raise ValueError("dataset changed during inspection")
             rows = tuple(c for c in rows if c.timestamp + duration <= now)[-limit:]
             last_close = rows[-1].timestamp + duration if rows else None
@@ -322,7 +331,16 @@ def inspect_market_data(
             gap_count = sum(
                 b.timestamp - a.timestamp != duration for a, b in pairwise(rows)
             )
-            freshness[tf] = {"stale": stale}
+            # The verified partition can grow beyond this cutoff. Identify the
+            # observation by the closed slice, while keeping the partition
+            # checksum in the quality evidence.
+            source = manifest.source.partition("_SHA256:")[0]
+            revision = f"window:{candle_window_sha256(rows)}"
+            freshness[tf] = {
+                "stale": stale,
+                "dataset_revision_id": revision,
+                "source": source,
+            }
             sample = _snapshot(
                 market, symbol, now, {tf: rows}, freshness, manifest.sha256
             )
@@ -336,6 +354,13 @@ def inspect_market_data(
             blockers = list(result.blockers)
             if gap_count or manifest.gap_count:
                 blockers.append("DATASET_GAPS")
+            if (
+                market == "SPOT"
+                and source not in _TEST_ARCHIVE_SOURCES
+                and source != "BINANCE_PUBLIC_REST"
+                and not source.startswith(("BINANCE_PUBLIC_REST_", "BINANCE_VISION_"))
+            ):
+                blockers.append("DATASET_SOURCE_UNVERIFIED")
             row.update(
                 status="STALE" if stale else "INVALID" if blockers else "CURRENT",
                 data_quality=result.data_quality.value,
@@ -350,7 +375,7 @@ def inspect_market_data(
                 total_candles=manifest.row_count,
                 blockers=blockers,
             )
-            identities.append(f"{tf}:{manifest.sha256}:{last_close}")
+            identities.append(f"{tf}:{source}:{revision}")
         except FileNotFoundError:
             pass
         except OSError, ValueError, KeyError, TypeError:
@@ -611,6 +636,7 @@ def refresh_monitor(
     rejected_by_reason: Counter[str] = Counter()
     discarded_unmeasurable_candidate_count = 0
     for tf in selected_timeframes:
+        feature_ref: str | None = None
         dependencies = (tf, "15m", "1h", "4h") if market == "SPOT" else (tf,)
         invalid = tuple(
             dict.fromkeys(
@@ -641,8 +667,10 @@ def refresh_monitor(
                 ),
                 cycle_id=snapshot.snapshot_id,
                 timeframe=tf,
+                feature_evidence_root=root / "runtime/artifacts",
             )
             candidate = radar.candidates[0]
+            feature_ref = candidate.candlestick_feature_ref
             item.update(candidate.to_inbox_item())
             item.update(
                 opportunity_id=candidate.opportunity_id, observed_at=now.isoformat()
@@ -661,6 +689,8 @@ def refresh_monitor(
             f"{market}:{symbol}:{tf}:{candle_time}:"
             f"{item.get('setup_name')}:{item['direction']}"
         )
+        if feature_ref is not None:
+            identity_seed += f":{RADAR_POLICY_VERSION}:{feature_ref}"
         item["opportunity_id"] = (
             "monitor-opportunity:" + sha256(identity_seed.encode()).hexdigest()[:24]
         )
@@ -676,6 +706,11 @@ def refresh_monitor(
         diagnostic = diagnose_opportunity_generation(item)
         if not diagnostic.complete:
             discarded_unmeasurable_candidate_count += 1
+            feature_evidence_refs = (
+                (feature_ref, f"policy:{RADAR_POLICY_VERSION}")
+                if feature_ref is not None
+                else ()
+            )
             rejection_time = (
                 rows[-1].timestamp + TIMEFRAME_DURATIONS[tf] if rows else now
             )
@@ -686,6 +721,7 @@ def refresh_monitor(
                 "timeframe": tf,
                 "observed_at": now.isoformat(),
                 "candle_close_time": rejection_time.isoformat(),
+                "evidence_refs": feature_evidence_refs,
                 **diagnostic.to_payload(),
                 **SAFE_STATE,
             }
@@ -699,6 +735,7 @@ def refresh_monitor(
                         diagnostic.failed_stage.value,
                         *diagnostic.reason_codes,
                         *diagnostic.missing_fields,
+                        *feature_evidence_refs,
                     )
                 ).encode()
             ).hexdigest()[:16]
@@ -721,6 +758,7 @@ def refresh_monitor(
                         snapshot.snapshot_id,
                         f"timeframe:{tf}",
                         f"candle-close:{rejection_time.isoformat()}",
+                        *feature_evidence_refs,
                     ),
                     market=market,
                     symbol=symbol,
@@ -757,7 +795,15 @@ def refresh_monitor(
                     cycle_id=snapshot.snapshot_id,
                     snapshot_id=snapshot.snapshot_id,
                     reason_codes=("RESEARCH_ONLY_OBSERVATION",),
-                    evidence_refs=(snapshot.snapshot_id,),
+                    evidence_refs=(
+                        (
+                            snapshot.snapshot_id,
+                            feature_ref,
+                            f"policy:{RADAR_POLICY_VERSION}",
+                        )
+                        if feature_ref is not None
+                        else (snapshot.snapshot_id,)
+                    ),
                 )
             )
             history.append(item)

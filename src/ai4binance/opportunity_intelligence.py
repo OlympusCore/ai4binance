@@ -6,6 +6,7 @@ decision governance, and execution remain separate veto-producing owners.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
@@ -14,6 +15,13 @@ from enum import StrEnum
 from hashlib import sha256
 from itertools import pairwise
 
+from ai4binance.core.serialization import to_primitive
+from ai4binance.domain.candlestick import (
+    CandleDirection,
+    CandleGeometry,
+    CandlestickEvidence,
+    CandlestickPattern,
+)
 from ai4binance.domain.opportunity_observation import OpportunityLifecycleState
 from ai4binance.indicators import atr, relative_volume
 from ai4binance.intelligence.contracts import (
@@ -27,6 +35,9 @@ from ai4binance.schemas import MarketSnapshot, OHLCVCandle
 
 ZERO = Decimal("0")
 ONE = Decimal("1")
+CANDLESTICK_ATR_PERIOD = 14
+CANDLESTICK_VOLUME_WINDOW = 20
+CANDLESTICK_RECENT_RANGE_WINDOW = 20
 PRIMARY_OPPORTUNITY_TIMEFRAMES = ("15m", "1h", "4h")
 TIMEFRAME_DURATIONS: Mapping[str, timedelta] = {
     "1m": timedelta(minutes=1),
@@ -51,25 +62,6 @@ class MultiTimeframeAlignmentState(StrEnum):
     TRANSITIONAL = "TRANSITIONAL"
     INSUFFICIENT_DATA = "INSUFFICIENT_DATA"
     UNKNOWN = "UNKNOWN"
-
-
-class CandleDirection(StrEnum):
-    BULLISH = "BULLISH"
-    BEARISH = "BEARISH"
-    NEUTRAL = "NEUTRAL"
-
-
-class CandlestickPattern(StrEnum):
-    REJECTION = "REJECTION"
-    STRONG_CONTINUATION = "STRONG_CONTINUATION"
-    INSIDE_BAR = "INSIDE_BAR"
-    OUTSIDE_BAR = "OUTSIDE_BAR"
-    BULLISH_ENGULFING = "BULLISH_ENGULFING"
-    BEARISH_ENGULFING = "BEARISH_ENGULFING"
-    INDECISION = "INDECISION"
-    RANGE_EXPANSION = "RANGE_EXPANSION"
-    RANGE_CONTRACTION = "RANGE_CONTRACTION"
-    EXTENDED = "EXTENDED"
 
 
 class ChartPatternLifecycleState(StrEnum):
@@ -177,76 +169,6 @@ class MultiTimeframeDiagnostic:
             "execution_allowed": False,
             "live_eligibility_status": self.live_eligibility_status,
         }
-
-
-@dataclass(frozen=True, slots=True)
-class CandleGeometry:
-    body_size: Decimal
-    candle_range: Decimal
-    body_to_range_ratio: Decimal
-    upper_wick: Decimal
-    lower_wick: Decimal
-    upper_wick_ratio: Decimal
-    lower_wick_ratio: Decimal
-    close_location: Decimal
-    range_vs_atr: Decimal | None
-    range_vs_recent_range: Decimal | None
-    relative_volume: Decimal | None
-    direction: CandleDirection
-
-    def __post_init__(self) -> None:
-        magnitudes = (
-            self.body_size,
-            self.candle_range,
-            self.upper_wick,
-            self.lower_wick,
-        )
-        ratios = (
-            self.body_to_range_ratio,
-            self.upper_wick_ratio,
-            self.lower_wick_ratio,
-            self.close_location,
-        )
-        if any(value < ZERO for value in magnitudes):
-            raise ValueError("candle geometry cannot be negative")
-        if any(not ZERO <= value <= ONE for value in ratios):
-            raise ValueError("candle geometry ratios must be bounded")
-        for value in (
-            self.range_vs_atr,
-            self.range_vs_recent_range,
-            self.relative_volume,
-        ):
-            if value is not None and (not value.is_finite() or value < ZERO):
-                raise ValueError("candle relative geometry must be finite")
-
-    def to_payload(self) -> dict[str, object]:
-        return {
-            "body_size": str(self.body_size),
-            "candle_range": str(self.candle_range),
-            "body_to_range_ratio": str(self.body_to_range_ratio),
-            "upper_wick": str(self.upper_wick),
-            "lower_wick": str(self.lower_wick),
-            "upper_wick_ratio": str(self.upper_wick_ratio),
-            "lower_wick_ratio": str(self.lower_wick_ratio),
-            "close_location": str(self.close_location),
-            "range_vs_atr": _optional_decimal(self.range_vs_atr),
-            "range_vs_recent_range": _optional_decimal(self.range_vs_recent_range),
-            "relative_volume": _optional_decimal(self.relative_volume),
-            "direction": self.direction.value,
-        }
-
-
-@dataclass(frozen=True, slots=True)
-class CandlestickEvidence:
-    geometry: CandleGeometry
-    patterns: tuple[CandlestickPattern, ...]
-    reason_codes: tuple[str, ...]
-    rule_version: str = "candlestick-geometry:v1"
-
-    def __post_init__(self) -> None:
-        if len(set(self.patterns)) != len(self.patterns):
-            raise ValueError("candlestick patterns must be unique")
-        _require_unique_nonblank(self.reason_codes, "candlestick reason codes")
 
 
 @dataclass(frozen=True, slots=True)
@@ -553,18 +475,26 @@ def candle_geometry(
     )
 
 
+def candle_window_sha256(candles: Sequence[OHLCVCandle]) -> str:
+    """Bind the ordered input values without depending on later archive rows."""
+    payload = json.dumps(to_primitive(candles), sort_keys=True, separators=(",", ":"))
+    return sha256(payload.encode("utf-8")).hexdigest()
+
+
 def analyze_candlestick(
     candles: Sequence[OHLCVCandle],
     *,
-    atr_period: int = 14,
-    volume_window: int = 20,
+    atr_period: int = CANDLESTICK_ATR_PERIOD,
+    volume_window: int = CANDLESTICK_VOLUME_WINDOW,
 ) -> CandlestickEvidence:
     if len(candles) < 2:
         raise ValueError("candlestick analysis requires two closed candles")
     rows = tuple(candles)
     previous, current = rows[-2:]
     atr_value = atr(rows, min(atr_period, len(rows) - 1))
-    recent_ranges = tuple(item.high - item.low for item in rows[:-1][-20:])
+    recent_ranges = tuple(
+        item.high - item.low for item in rows[:-1][-CANDLESTICK_RECENT_RANGE_WINDOW:]
+    )
     recent_range = sum(recent_ranges, ZERO) / Decimal(len(recent_ranges))
     volume_ratio = (
         relative_volume(rows, min(volume_window, len(rows) - 1))
@@ -1131,10 +1061,6 @@ def _require_unique_nonblank(values: Sequence[str], name: str) -> None:
         raise ValueError(f"{name} cannot contain blank values")
     if len(set(values)) != len(values):
         raise ValueError(f"{name} must be unique")
-
-
-def _optional_decimal(value: Decimal | None) -> str | None:
-    return None if value is None else str(value)
 
 
 __all__ = (
