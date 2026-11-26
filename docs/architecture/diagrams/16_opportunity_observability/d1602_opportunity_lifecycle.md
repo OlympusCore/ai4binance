@@ -2,7 +2,7 @@
 document_id: AI4B-ARCH-DIAG-D1602-001
 title: Opportunity Lifecycle
 document_type: REFERENCE
-version: 1.0.0
+version: 1.0.1
 status: ACTIVE
 owner: Enterprise Architecture
 authority_level: INFORMATIONAL
@@ -82,6 +82,17 @@ The nodes are bounded architectural roles derived from the evidence above. Label
 - Preserve one canonical owner per concept.
 - Separate deterministic controls from advisory analysis.
 - Keep missing evidence and blockers visible.
+
+### Candlestick evidence before evaluation
+
+OpportunityRadar selects candles closed by the decision cutoff. The immutable
+values defined in `src/ai4binance/domain/candlestick.py` describe their geometry.
+The adapter in `src/ai4binance/infrastructure/persistence/candlestick_features.py`
+commits a versioned SQLite record bound to the source, input window, and
+calculation settings. The radar reads the committed record and verifies its
+digest before evaluating a candidate. Persistence or verification failure
+blocks the affected evaluation. Candidate evidence carries the feature
+reference, and later outcome measurement uses a separate lifecycle record.
 
 ## 9. Inputs
 
