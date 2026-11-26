@@ -2737,6 +2737,82 @@ def test_quality_script_binds_approval_replay_to_frozen_governance_report() -> N
     assert "-FrozenGovernanceGateReportPath $context.governance_path" in text
 
 
+@pytest.mark.parametrize(
+    "case",
+    ["missing", "wrong_subject", "wrong_evidence", "wrong_status", "approval", "pass"],
+)
+def test_governance_gate_step_requires_a_fresh_matching_report(
+    tmp_path: Path, case: str
+) -> None:
+    payload = _run_quality_function_harness(
+        tmp_path,
+        rf"""
+$case = '{case}'
+$currentSubject = "TEST_ONLY_CURRENT_SUBJECT"
+$currentEvidence = "TEST_ONLY_CURRENT_EVIDENCE"
+@{{ status = "PASS"; marker = "TEST_ONLY_OLD_REPORT" }} | ConvertTo-Json |
+    Set-Content -LiteralPath $governanceGateReportPath -Encoding ASCII
+@{{
+    subject_digest = @{{ subject_id = $currentSubject }}
+    gate_evidence_sha256 = $currentEvidence
+}} | ConvertTo-Json | Set-Content $deterministicQualityGateReportPath -Encoding ASCII
+function Invoke-QualityStepWithAllowedExitCodes {{
+    param($Name, $Arguments, $AllowedExitCodes, $StatusByExitCode)
+    $outputIndex = [array]::IndexOf($Arguments, "--output-json") + 1
+    $script:invocationReport = $Arguments[$outputIndex]
+    if ($case -ne "missing") {{
+        $status = "RUNNING_WITH_BLOCKERS"
+        if ($case -in @("wrong_status", "pass")) {{ $status = "PASS" }}
+        $subject = $currentSubject
+        if ($case -eq "wrong_subject") {{ $subject = "TEST_ONLY_WRONG_SUBJECT" }}
+        $qualityEvidence = $currentEvidence
+        if ($case -eq "wrong_evidence") {{ $qualityEvidence = "TEST_ONLY_STALE" }}
+        @{{
+            status = $status
+            marker = "TEST_ONLY_CURRENT_REPORT"
+            quality_subject_match = $true
+            subject_digest = @{{ subject_id = $subject }}
+            deterministic_quality_gate = @{{ gate_evidence_sha256 = $qualityEvidence }}
+        }} | ConvertTo-Json -Depth 4 |
+            Set-Content -LiteralPath $script:invocationReport -Encoding ASCII
+    }}
+    if ($case -eq "pass") {{ return 0 }}
+    return 2
+}}
+$evidence = @{{ command = "TEST_ONLY"; selected_tests = "TEST_ONLY" }}
+$inputs = @{{
+    DocsHygieneEvidence = $evidence
+    ArtifactHygieneEvidence = $evidence
+    ConstitutionSyncEvidence = $evidence
+    AllowedExitCodes = @(0, 2)
+}}
+$result = try {{
+    Invoke-DeterministicGovernanceGateStep @inputs
+}} catch {{ $_.Exception.Message }}
+$report = Get-Content -LiteralPath $governanceGateReportPath -Raw | ConvertFrom-Json
+$reportFolder = Split-Path -Parent $script:invocationReport
+@{{
+    result = $result
+    marker = $report.marker
+    report_is_run_scoped = ($reportFolder -eq $qualityRunDirectory)
+}} | ConvertTo-Json -Depth 3
+""",
+    )
+
+    assert payload["report_is_run_scoped"] is True
+    if case in {"approval", "pass"}:
+        assert payload["result"] == (0 if case == "pass" else 2)
+        assert payload["marker"] == "TEST_ONLY_CURRENT_REPORT"
+    else:
+        message = (
+            "did not produce a report for the current invocation"
+            if case == "missing"
+            else "does not match the current invocation"
+        )
+        assert message in payload["result"]
+        assert payload["marker"] == "TEST_ONLY_OLD_REPORT"
+
+
 def test_quality_script_retries_governance_gate_with_external_approval_artifact(
     tmp_path: Path,
 ) -> None:

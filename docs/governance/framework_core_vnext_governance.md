@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-FRM-001
 title: AI4BINANCE Core vNext Governance Framework
 document_type: FRAMEWORK
-version: 4.0.0
+version: 4.1.0
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -1266,9 +1266,9 @@ AI4BINANCE_WEB_INTELLIGENCE_RADAR_CONTRACT
 
 ## 13. Evidence Fabric
 
-Evidence is append-only subject to the narrow canonical audit journal retention
-exception in ER-008. New validation generates new evidence and leaves existing
-evidence unchanged.
+Evidence is append-only subject to the narrowly defined retention exceptions in
+ER-008. New validation generates new evidence and leaves existing evidence
+unchanged.
 
 Canonical evidence objects:
 
@@ -1313,6 +1313,38 @@ is not predicted.
   Preserve verifiable continuity of the retained history and a durable receipt
   identifying the removed sequence range and segment hashes. If integrity or
   mandatory retention cannot be verified, deletion is blocked.
+
+  A separately approved local research/paper storage policy may register bounded
+  Spot and USD-M working sets for market data and disposable research outputs.
+  Its exact roots, source authority, per-market eligible symbol allowlist,
+  byte limits, minimum retained history, protected references, and verification
+  obligations must be machine-readable. Upstream listing, provenance, validation,
+  risk, and live-execution controls remain binding. A fresh working set may be
+  initialized only at a verified empty root after existing active inputs and
+  outputs are accounted for and protected source and evidence references remain
+  resolvable.
+
+  In each explicitly registered working set, ServiceCore may orchestrate its
+  existing maintenance owner. Remove only the smallest oldest prefix of sealed,
+  eligible units needed to restore the configured limit after the limit is
+  exceeded. The maintenance owner must retain the minimum verified history and
+  preserve all current writer, reader, replay, validation, and audit references.
+  A local raw-data unit may be evicted only after verifying a separate durable,
+  byte-identical copy, its checksum and provenance, and the ability to recover
+  it. A derived unit may be discarded without a replica only when the registered
+  policy classifies it as disposable and its reproducibility is verified. Active,
+  unclassified, referenced, or legally or operationally retained units are
+  ineligible. Decision records, execution records, audit events, approvals,
+  and validation evidence remain outside this research exception.
+
+  Retention eligibility, storage limits, and archival prerequisites must be
+  verified before deletion. Record an append-only receipt with the policy
+  revision, ordered units and hashes, verified replacement references where
+  required, and bytes removed. Block deletion when scope, ownership, integrity,
+  active use, minimum history, required retention, or a durable receipt cannot
+  be established. This exception does not authorize disposal of durable originals,
+  automatic policy changes, or trading execution.
+
 - `ER-009 Evidence status`: explicit evidence status is mandatory.
 - `ER-010 Unknown`: fabricated default is forbidden.
 - `ER-011 Capability-first validation`: agent promotion does not replace capability validation.

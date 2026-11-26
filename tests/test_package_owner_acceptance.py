@@ -19,7 +19,7 @@ from ai4binance.enterprise.contracts import (
 )
 from ai4binance.governance import gate
 from ai4binance.governance import package_owner_acceptance as owner
-from ai4binance.governance.document_lock_authority import CONTEXT_PATH
+from ai4binance.governance.document_lock_authority import CONTEXT_PATH, UPDATE_MANIFEST
 from ai4binance.governance.framework import ChangeApprovalClass
 from ai4binance.governance.governance_enforcement_fabric import FABRIC_PATH
 from ai4binance.schema_validation import (
@@ -320,6 +320,60 @@ def test_only_eligible_test_package_recognized(package: dict[str, Any]) -> None:
         )
         is None
     )
+
+
+@pytest.mark.parametrize(
+    "case", ["verified_successor", "unverified", "missing_core_approval", "same_epoch"]
+)
+def test_overlapping_scope_uses_default_only_for_distinct_verified_core_update(
+    package: dict[str, Any], monkeypatch: pytest.MonkeyPatch, case: str
+) -> None:
+    root, policy = package["root"], package["policy"]
+    core = _write(
+        root, owner.CORE, f"TEST_ONLY successor {policy['rule_id']}\n".encode()
+    )
+    grant = _write(
+        root,
+        "runtime/artifacts/TEST_ONLY/successor.json",
+        {
+            "review_subject": {
+                "epoch_id": (
+                    policy["epoch_id"]
+                    if case == "same_epoch"
+                    else "TEST_ONLY_SUCCESSOR"
+                )
+            }
+        },
+    )
+    _write(
+        root,
+        owner.MANIFEST,
+        {
+            "prospective_lock_grant": {
+                "contract_version": UPDATE_MANIFEST,
+                "grant": grant,
+            }
+        },
+    )
+    monkeypatch.setattr(
+        owner,
+        "prospective_document_approvals",
+        lambda *_: (
+            frozenset()
+            if case == "missing_core_approval"
+            else frozenset({(owner.CORE, core["sha256"])}),
+            "TEST_ONLY chain verification failure" if case == "unverified" else None,
+        ),
+    )
+    scope = (owner.CORE, FABRIC_PATH.as_posix())
+    if case == "verified_successor":
+        assert (
+            owner.load_package_owner_acceptance(root, scope, "C3_GOVERNED", now=NOW)
+            is None
+        )
+    else:
+        with pytest.raises(ValueError, match="BOUNDED_OWNER_CORE_AUTHORITY_MISMATCH"):
+            owner.load_package_owner_acceptance(root, scope, "C3_GOVERNED", now=NOW)
 
 
 @pytest.mark.parametrize(

@@ -2298,13 +2298,13 @@
       "authority_scope": "core_constitution",
       "canonical_path": "docs/governance/framework_core_vnext_governance.md",
       "document_status": "ACTIVE",
-      "expected_hash": "ee3cbc5e6964e7affb8f9c45e48efbd86b661ed8c41b05a6cf1fa2b23fe382d2",
+      "expected_hash": "f51cc1b7c5bb771937be4b7982d87082c140fc12f06b64dc63bafbb471c15065",
       "lock_state": "LOCKED",
       "path": "docs/governance/framework_core_vnext_governance.md",
-      "sha256": "ee3cbc5e6964e7affb8f9c45e48efbd86b661ed8c41b05a6cf1fa2b23fe382d2",
+      "sha256": "f51cc1b7c5bb771937be4b7982d87082c140fc12f06b64dc63bafbb471c15065",
       "source_of_truth": true,
       "supersedes": [],
-      "version": "4.0.0"
+      "version": "4.1.0"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -3613,12 +3613,12 @@
   "prospective_lock_grant": {
     "contract_version": "DocumentLockRegistration/v3",
     "grant": {
-      "path": "runtime/artifacts/governance/document-lock/audit-segment-written-rule-20261125T194902Z/owner-application-grant.json",
-      "sha256": "29b5326e827d8c015d674538a3d2fa06c9c7abb65fd7b3392ff9458ed9d6e1c3"
+      "path": "runtime/artifacts/governance/document-lock/er-008-research-storage-20261126T122559Z/retry-01/owner-application-grant.json",
+      "sha256": "a0cff0e0e56d62b9a14a69012c08da6016f0fb92e35a26e30ae71513817662ba"
     },
     "predecessor": {
-      "path": "runtime/artifacts/governance/document-lock/audit-segment-written-rule-20261125T194902Z/before/authority-context.json",
-      "sha256": "77265b7c11187638d68ed762bf239ba730a714fcf67d8acbef0d1fba9e3e0bd4"
+      "path": "runtime/artifacts/governance/document-lock/er-008-research-storage-20261126T122559Z/before/authority-context.json",
+      "sha256": "9b83a272db20c9ce14e6d1d6e6c19c8f497f4883388f7585999c48e39fe9bd10"
     }
   },
   "schema_version": "1.0.0",

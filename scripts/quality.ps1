@@ -2173,6 +2173,9 @@ function Invoke-DeterministicGovernanceGateStep {
         [int[]]$AllowedExitCodes = @(0)
     )
 
+    $currentReportPath = Join-Path $qualityRunDirectory (
+        "deterministic-governance-" + [Guid]::NewGuid().ToString("N") + ".json"
+    )
     $arguments = @(
         "-m",
         "ai4binance.governance.gate",
@@ -2221,7 +2224,7 @@ function Invoke-DeterministicGovernanceGateStep {
         "--deterministic-quality-gate-report",
         $deterministicQualityGateReportPath,
         "--output-json",
-        $governanceGateReportPath
+        $currentReportPath
     )
     $arguments += Get-GovernanceReviewArguments -FrozenGovernanceGateReportPath $FrozenGovernanceGateReportPath
     if (-not [string]::IsNullOrWhiteSpace($ApprovalRecordPathOverride)) {
@@ -2233,11 +2236,33 @@ function Invoke-DeterministicGovernanceGateStep {
             $FrozenGovernanceGateReportPath
         )
     }
-    return Invoke-QualityStepWithAllowedExitCodes `
+    $exitCode = Invoke-QualityStepWithAllowedExitCodes `
         -Name "Deterministic governance gate" `
         -Arguments $arguments `
         -AllowedExitCodes $AllowedExitCodes `
         -StatusByExitCode @{ 2 = "REQUIRES_APPROVAL" }
+    if ($AllowedExitCodes -notcontains $exitCode) {
+        return $exitCode
+    }
+    if (-not (Test-Path -LiteralPath $currentReportPath -PathType Leaf)) {
+        throw "Deterministic governance gate did not produce a report for the current invocation (exit code $exitCode)."
+    }
+    $report = Get-Content -LiteralPath $currentReportPath -Raw | ConvertFrom-Json
+    $quality = Get-Content -LiteralPath $deterministicQualityGateReportPath -Raw | ConvertFrom-Json
+    $expectedStatus = if ($exitCode -eq 0) { "PASS" } else { "RUNNING_WITH_BLOCKERS" }
+    if (
+        $report.status -cne $expectedStatus -or
+        [string]::IsNullOrWhiteSpace([string]$quality.subject_digest.subject_id) -or
+        [string]::IsNullOrWhiteSpace([string]$quality.gate_evidence_sha256) -or
+        $report.quality_subject_match -ne $true -or
+        $report.subject_digest.subject_id -cne $quality.subject_digest.subject_id -or
+        $report.deterministic_quality_gate.gate_evidence_sha256 -cne $quality.gate_evidence_sha256
+    ) {
+        throw "Deterministic governance gate report does not match the current invocation or deterministic quality evidence."
+    }
+    Copy-Item -LiteralPath $currentReportPath -Destination $governanceGateReportPath
+    $script:cachedGovernanceGateReport = $null
+    return $exitCode
 }
 
 function Test-GovernanceGateApprovalRetryAllowed {

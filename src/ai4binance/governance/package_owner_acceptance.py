@@ -15,6 +15,7 @@ import yaml
 
 from ai4binance.governance.document_lock_authority import (
     CONTEXT_PATH,
+    UPDATE_MANIFEST,
     prospective_document_approvals,
 )
 from ai4binance.governance.governance_enforcement_fabric import (
@@ -198,6 +199,28 @@ def _reviewed_outputs(
         raise ValueError("BOUNDED_OWNER_ORIGINAL_PACKAGE_DRIFT")
 
 
+def _has_distinct_verified_core_update(
+    root: Path, core_digest: str, package_epoch: str
+) -> bool:
+    manifest = _object(root / MANIFEST)
+    marker = manifest.get("prospective_lock_grant")
+    if (
+        not isinstance(marker, dict)
+        or marker.get("contract_version") != UPDATE_MANIFEST
+    ):
+        return False
+    approvals, error = prospective_document_approvals(root, manifest)
+    if error is not None or (CORE, core_digest) not in approvals:
+        return False
+    grant = json.loads(_bound(root, marker["grant"]))
+    installed_epoch = grant["review_subject"]["epoch_id"]
+    return (
+        isinstance(installed_epoch, str)
+        and bool(installed_epoch)
+        and installed_epoch != package_epoch
+    )
+
+
 def load_package_owner_acceptance(
     root: Path,
     changed_paths: tuple[str, ...],
@@ -224,10 +247,13 @@ def load_package_owner_acceptance(
     if (
         policy["rule_id"] not in {RULE, REPAIR_RULE}
         or policy["rule_id"] not in core
-        or hashlib.sha256((root / CORE).read_bytes()).hexdigest()
-        != policy["core_sha256"]
         or root.resolve() != Path(policy["canonical_root"]).resolve()
     ):
+        raise ValueError("BOUNDED_OWNER_CORE_AUTHORITY_MISMATCH")
+    core_digest = hashlib.sha256((root / CORE).read_bytes()).hexdigest()
+    if core_digest != policy["core_sha256"]:
+        if _has_distinct_verified_core_update(root, core_digest, policy["epoch_id"]):
+            return None
         raise ValueError("BOUNDED_OWNER_CORE_AUTHORITY_MISMATCH")
     decision, outputs = _installed_decision(root, policy, now or datetime.now(UTC))
     _reviewed_outputs(root, policy, outputs)
