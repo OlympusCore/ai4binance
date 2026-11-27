@@ -1,0 +1,160 @@
+schema_version: 1
+record_type: HR_WORKSPACE_ROSTER
+canonical_path: config/hr/digital_workforce_roster.yaml
+company_id: AI4BINANCE-DIGITAL-COMPANY
+company_ref: src/ai4binance/governance/framework.py#DigitalCompanyOperatingModel
+roster_owner: AgentFactoryManager
+roster_department: AGENT_FACTORY
+department_ref: src/ai4binance/enterprise/departments.py#build_default_department_registry
+scope: "AI4Binance workspace. This register documents identities and work. Runtime role, model, routing, and permission controls retain their authority."
+assessment_ref: config/hr/digital_workforce_role_assessments.yaml
+audit_ref: runtime/reports/digital_workforce_hr_audit.md
+review:
+  audit_date: "2026-11-27"
+  source_commit: 4d6ad9d64b4355370f0b2298f0d3ac8f5a934a2b
+  evidence_status: PARTIALLY_VERIFIED
+  human_reviewer: null
+  human_reviewed_at: null
+  coverage_basis: "Count each evidenced local role binding once. Include eligible blocked workers. Require verified responsibility and permission scope for covered assignments."
+  exclusions: "Role packages without worker bindings, department titles, human staff, services, schedulers, provider and model artifacts, deterministic capabilities, tooling, aliases, and run instances."
+assignment_statuses:
+  ASSIGNED: "Verified work item or recurring responsibility with a legitimate permission basis."
+  READY_WAITING_FOR_TRIGGER: "Verified event subscription, route, owner, permission basis, and response obligation."
+  BLOCKED: "Identified work with a specific dependency or permission gap."
+  UNASSIGNED: "Eligible worker without a verified suitable responsibility."
+  INACTIVE_AUTHORIZED: "Worker with an authoritative suspension or retirement record."
+safety:
+  operating_mode: PAPER_TRADING
+  confirmation_mode: MANUAL_CONFIRMATION
+  execution_mode: LIVE_EXECUTION_DISABLED
+  exchange_api_scope: READ_ONLY_API
+  promotion_status: RESEARCH_ONLY
+  execution_allowed: false
+  live_eligibility_status: LIVE_ORDER_BLOCKED
+workers:
+  PRIMARY_LOCAL_REASONING_AGENT:
+    identity_status: VERIFIED_LOCAL_ROLE_BINDING
+    role_revision: "1.1.0"
+    role_ref: "config/local_models/local_model_roles.json#/roles/PRIMARY_LOCAL_REASONING_AGENT"
+    department_id: null
+    department_status: NOT_VERIFIED
+    accountable_owner: Model Governance
+    owner_ref: docs/registries/registry_model_registry.md
+    assignment_status: BLOCKED
+    eligible: true
+    primary_assignment:
+      work: "Summarize supplied evidence and flag uncertainty for the local decision-support operator."
+      trigger: "Operator submits an advisory completion through the local assistant."
+      inputs: "Schema-validated AssistantRequest/v1 prompt and approved local model route."
+      expected_output: "Concise source-grounded advisory answer or an explicit blocker."
+      recipient: Requesting operator
+      acceptance: "Preserve the facts and unknowns, reject unsupported operations, and preserve the operator's disposition."
+      handoff: "Return the answer or blocker to the requester. Refer unresolved source evidence to the source custodian."
+      service_expectation: "The request supplies a bounded timeout. A workforce service level was not verified."
+    skills:
+      occupational: [Evidence synthesis, Source comparison, Advisory handoff]
+      agent_skill_package: null
+      package_status: NOT_VERIFIED
+      method_deliverable: RAG_ADVISORY_PROMPT_V1
+      method_revision: "git:4d6ad9d64b4355370f0b2298f0d3ac8f5a934a2b"
+      method_refs: [src/ai4binance/local_agent/assistant_context.py, src/ai4binance/rag.py]
+      tool: "Schema-checked local assistant and ModelGateway with a loopback llama.cpp provider."
+      stop_conditions: "Reject invalid input, route mismatch, resource admission failure, timeout, or provider failure."
+      communication_style: "Concise, plain Turkish with uncertainty stated directly."
+      professional_principle: "Retain an unresolved exception under pressure to give a definitive result."
+      observable_behavior: "If revisions conflict, withhold a verified total and request confirmation of the current source."
+      success_case: AI4B-HR-R01
+      failure_example: "Return a definitive total from either of two unverified, conflicting revisions."
+    grant:
+      reference: docs/registries/registry_model_registry.md
+      state: INCOMPLETE
+      observed_control: "Runtime checks model, provider, version, advisory task, and model registry artifact. The completion route enforces loopback."
+      resource: "Registered local llama.cpp model and data supplied to a read-only advisory request."
+      action: ADVISORY_RESEARCH_SYNTHESIS
+      environment: LOCAL_RESEARCH_ONLY
+      issuer: null
+      validity: null
+      revocation: NOT_VERIFIED
+      company_scope_check: NOT_VERIFIED
+    runtime:
+      binding: AI4BINANCE-Primary-Local-Reasoning
+      entry_point: ai4binance.local_agent.assistant_context
+      model_id: local-llamacpp-qwen3-8b
+      state: PARTIALLY_VERIFIED
+      observation: "The provider returned a result through the request handler in a local fixture run. Provider-unavailable health recurred during the audit."
+      human_case_result: NOT_VERIFIED
+    evidence:
+      - config/operations/services.json
+      - runtime/state/primary-local-reasoning-health.json
+      - runtime/artifacts/governance/digital_workforce_hr_assistant_cases.json
+      - runtime/test/digital_workforce_hr_focused.xml
+    blockers:
+      - "No worker-scoped grant record was verified for company, issuer, validity, and revocation."
+      - "The worker's operating department, person assigned to review, and runtime Agent Skill package were not verified."
+    next_review: "AgentFactoryManager and Model Governance reconcile the operating department, reviewer, and current permission record before claiming assignment coverage."
+  VISION_PERCEPTION_AGENT:
+    identity_status: VERIFIED_LOCAL_ROLE_BINDING
+    role_revision: "1.1.0"
+    role_ref: "config/local_models/local_model_roles.json#/roles/VISION_PERCEPTION_AGENT"
+    department_id: null
+    department_status: NOT_VERIFIED
+    accountable_owner: Model Governance
+    owner_ref: docs/registries/registry_model_registry.md
+    assignment_status: BLOCKED
+    eligible: true
+    primary_assignment:
+      work: "Prepare a source-linked visual observation for manual review of an approved internal image."
+      trigger: "Operator selects a valid internal-radar source and explicitly runs manual vision."
+      inputs: "Local image candidate, content hash, and registered vision model route."
+      expected_output: "Structured advisory observation or a source, model, or schema blocker."
+      recipient: Manual operator and reviewer of the internal radar evidence
+      acceptance: "Retain candidate and source hash, emit one schema-valid record or blocker, and preserve human review."
+      handoff: "Store the observation for a local reviewer. Refer unavailable source and provider dependencies to their owner."
+      service_expectation: "The adapter enforces a bounded provider timeout. A workforce service level was not verified."
+    skills:
+      occupational: [Visual evidence extraction, Source identification, Exception handoff]
+      agent_skill_package: null
+      package_status: NOT_VERIFIED
+      method_deliverable: INTERNAL_IMAGE_ADVISORY_EVIDENCE_V1
+      method_revision: "Local replay fix based on 4d6ad9d64b4355370f0b2298f0d3ac8f5a934a2b"
+      method_refs: [scripts/internal_radar.ps1, src/ai4binance/internal_radar.py, src/ai4binance/internal_radar_vision.py]
+      tool: "Manual internal radar, ModelGateway, and the registered loopback llama.cpp vision adapter."
+      stop_conditions: "Stop on missing source, unattended vision, model mismatch, missing provider, or invalid output."
+      communication_style: "Neutral structured observations with explicit uncertainty."
+      professional_principle: "Treat a chart cue as a visual observation and preserve independent review."
+      observable_behavior: "When an image or provider is unavailable, record the blocker before any interpretation."
+      success_case: AI4B-HR-V01
+      failure_example: "Confirm an interpretation or a trade from an unreadable or absent image."
+    grant:
+      reference: docs/registries/registry_model_registry.md
+      state: INCOMPLETE
+      observed_control: "Role validation, manual-only launch, loopback check, ModelGateway, and output schema."
+      resource: "Approved local image candidate and registered local vision model."
+      action: LOCAL_IMAGE_ADVISORY_ANALYSIS
+      environment: LOCAL_MANUAL_RESEARCH_ONLY
+      issuer: null
+      validity: null
+      revocation: NOT_VERIFIED
+      company_scope_check: NOT_VERIFIED
+    runtime:
+      binding: "Internal radar manual path. The scheduled image intake service does not run vision."
+      entry_point: "scripts/internal_radar.ps1 -Mode Once -EnableVision"
+      model_id: local-llamacpp-qwen25vl-3b
+      state: BLOCKED
+      observation: "The scheduled intake source failed the directory existence check. The manual provider health check could not connect."
+      human_case_result: NOT_VERIFIED
+    evidence:
+      - config/local_models/local-llamacpp-qwen25vl-3b.json
+      - runtime/state/internal-radar-health.json
+      - runtime/artifacts/governance/digital_workforce_hr_vision_cases.json
+      - runtime/artifacts/governance/digital_workforce_hr_vision_replay_after.json
+      - runtime/test/digital_workforce_hr_focused_after.xml
+    blockers:
+      - INTERNAL_RADAR_SOURCE_UNAVAILABLE
+      - LOCAL_VISION_PROVIDER_UNAVAILABLE
+      - "The worker's operating department, reviewer, runtime Agent Skill package, and worker-scoped grant were not verified."
+    next_review: "Confirm the authorized source and manual provider availability, then replay one approved local image for a named reviewer."
+history:
+  - date: "2026-11-27"
+    change: "Created the local HR records for the two evidenced bindings. Recorded the assignment gaps and linked existing role, method, and runtime evidence."
+    reconciled_ids: [PRIMARY_LOCAL_REASONING_AGENT, VISION_PERCEPTION_AGENT]

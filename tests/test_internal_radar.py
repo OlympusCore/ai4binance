@@ -7,6 +7,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
+import pytest
+
 from ai4binance.governance.model_registry import build_advisory_inference_envelope
 from ai4binance.internal_radar import run_internal_radar_once
 from ai4binance.internal_radar_vision import VisionEvidence
@@ -103,6 +105,18 @@ def test_internal_radar_vision_mode_persists_blocked_evidence_without_image_copy
     assert "private-name" not in str(candidate)
     assert "UNREGISTERED_MODEL:local-llamacpp-qwen25vl-3b" in result.blockers
     assert _payload_mapping(payload, "privacy")["source_images_copied"] is False
+
+    replay = run_internal_radar_once(
+        repository_root=tmp_path,
+        source_root=source,
+        include_existing=True,
+        vision_enabled=True,
+        vision_runner=BlockingVisionRunner(),  # type: ignore[arg-type]
+    )
+    assert replay.status == "RUNNING_WITH_BLOCKERS"
+    assert "UNREGISTERED_MODEL:local-llamacpp-qwen25vl-3b" in replay.blockers
+    assert replay.vision_analysis_count == 0
+    assert replay.candidates == result.candidates
 
 
 def test_internal_radar_vision_summary_only_counts_validated_observations(
@@ -217,7 +231,10 @@ def test_internal_radar_vision_processes_every_pending_candidate_once(
     assert len(runner.candidate_ids) == 4
 
 
-def test_internal_radar_reprocesses_legacy_vision_evidence_once(tmp_path: Path) -> None:
+@pytest.mark.parametrize("previous_evidence", ["legacy", "provider_unavailable"])
+def test_internal_radar_reprocesses_incomplete_vision_evidence_once(
+    tmp_path: Path, previous_evidence: str
+) -> None:
     source = tmp_path / "images"
     source.mkdir()
     (source / "image.jpg").write_bytes(b"fixture")
@@ -260,7 +277,15 @@ def test_internal_radar_reprocesses_legacy_vision_evidence_once(tmp_path: Path) 
     )
     state_path = tmp_path / "runtime" / "state" / "internal_radar" / "known-images.json"
     state = json.loads(state_path.read_text(encoding="utf-8"))
-    state["pending_candidates"][0]["vision_evidence"]["schema_version"] = "1.0"
+    candidate = state["pending_candidates"][0]
+    if previous_evidence == "legacy":
+        candidate["vision_evidence"]["schema_version"] = "1.0"
+    else:
+        candidate["assessment_status"] = "BLOCKED"
+        candidate["vision_evidence"].update(
+            status="BLOCKED",
+            blockers=["LOCAL_VISION_PROVIDER_UNAVAILABLE", "ADVISORY_ONLY"],
+        )
     state_path.write_text(json.dumps(state), encoding="utf-8")
 
     second = run_internal_radar_once(
@@ -279,6 +304,10 @@ def test_internal_radar_reprocesses_legacy_vision_evidence_once(tmp_path: Path) 
     assert first.vision_analysis_count == 1
     assert second.vision_analysis_count == 1
     assert third.vision_analysis_count == 0
+    assert second.review_candidate_count == third.review_candidate_count == 1
+    assert second.candidates[0]["assessment_status"] == "OBSERVED_UNVERIFIED"
+    assert second.candidates[0]["candidate_id"] == first.candidates[0]["candidate_id"]
+    assert "LOCAL_VISION_PROVIDER_UNAVAILABLE" not in second.blockers
     assert runner.calls == 2
 
 

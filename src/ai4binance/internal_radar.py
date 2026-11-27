@@ -284,10 +284,16 @@ def _analyze_pending_candidates(
     analysis_count = 0
     for candidate_id in sorted(pending_by_id, key=str.casefold):
         candidate = pending_by_id[candidate_id]
-        if _has_current_vision_evidence(candidate):
-            continue
         source_path = candidates_by_id.get(candidate_id)
         content_sha256 = candidate.get("content_sha256")
+        retained_blockers = _retained_vision_blockers(
+            candidate,
+            source_available=source_path is not None
+            and isinstance(content_sha256, str),
+        )
+        if retained_blockers is not None:
+            blockers.extend(retained_blockers)
+            continue
         if source_path is None or not isinstance(content_sha256, str):
             continue
         evidence = runner.analyze(
@@ -327,6 +333,32 @@ def _analyze_pending_candidates(
                 candidates_by_id=candidates_by_id,
             )
     return blockers, analysis_count
+
+
+def _retained_vision_blockers(
+    candidate: dict[str, object], *, source_available: bool
+) -> tuple[str, ...] | None:
+    """Return checkpoint blockers, or None when the manual scan should analyze."""
+    evidence = candidate.get("vision_evidence")
+    if not _has_current_vision_evidence(candidate) or not isinstance(evidence, dict):
+        return None
+    if evidence.get("status") == "OBSERVED_UNVERIFIED":
+        return ()
+    raw = evidence.get("blockers")
+    if (
+        not isinstance(raw, list)
+        or not raw
+        or not all(isinstance(code, str) and code for code in raw)
+    ):
+        return ("INTERNAL_RADAR_EVIDENCE_INVALID",)
+    blockers = tuple(raw)
+    if (
+        source_available
+        and evidence.get("status") == "BLOCKED"
+        and blockers == ("LOCAL_VISION_PROVIDER_UNAVAILABLE", "ADVISORY_ONLY")
+    ):
+        return None
+    return blockers
 
 
 def _persist_vision_checkpoint(
