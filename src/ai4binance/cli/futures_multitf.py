@@ -38,6 +38,7 @@ from ai4binance.research.futures_multitf import (
     FuturesMultiTimeframeBacktestReport,
     FuturesMultiTimeframeBacktestRunner,
 )
+from ai4binance.research.pacis import PacisArchiveUnavailableError, run_pacis_replay
 from ai4binance.schemas import AnalysisState, MarketSnapshot
 from ai4binance.storage import write_json_object_verified
 from ai4binance.validation import (
@@ -936,13 +937,35 @@ def run_cycle(settings: Settings, *, observed_at: datetime) -> dict[str, object]
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("once", "daemon"))
+    parser.add_argument("command", choices=("once", "daemon", "pacis-replay"))
     parser.add_argument("--max-cycles", type=int)
     return parser
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
-    parsed = build_parser().parse_args(arguments)
+    parser = build_parser()
+    parsed = parser.parse_args(arguments)
+    if parsed.command == "pacis-replay":
+        if parsed.max_cycles is not None:
+            parser.error("--max-cycles is unavailable for pacis-replay")
+        try:
+            report = run_pacis_replay(
+                _absolute(Path("runtime/data/market_sources")),
+                _absolute(Path("runtime/artifacts/research/pacis")),
+            )
+        except PacisArchiveUnavailableError as error:
+            print(json.dumps({"status": "DATA_UNAVAILABLE", "reason": str(error)}))
+            return 1
+        print(
+            json.dumps(
+                {
+                    key: report[key]
+                    for key in ("report_path", "forecast_count", "paper_trade_count")
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
     if parsed.max_cycles is not None and parsed.max_cycles < 1:
         raise ValueError("max-cycles must be positive")
     settings = Settings()

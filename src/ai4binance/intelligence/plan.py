@@ -475,9 +475,18 @@ class TradePlanEngine:
         long: bool,
         tick: Decimal | None = None,
     ) -> tuple[TargetCandidate, ...]:
+        return TradePlanEngine.target_candidates(state.levels, entry, long, tick)
+
+    @staticmethod
+    def target_candidates(
+        levels: tuple[StructuralLevelEvidence, ...],
+        entry: Decimal,
+        long: bool,
+        tick: Decimal | None = None,
+    ) -> tuple[TargetCandidate, ...]:
         """Keep rejected zones; nearest opposing levels win with stable tie breaks."""
         rows: list[TargetCandidate] = []
-        for level in state.levels:
+        for level in levels:
             rejection: str | None
             observed = level.price_low if long else level.price_high
             price = (

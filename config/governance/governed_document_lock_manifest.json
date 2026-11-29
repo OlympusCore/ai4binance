@@ -2213,13 +2213,13 @@
       "authority_scope": "cli_command",
       "canonical_path": "docs/contracts/interface_contract_cli_command.md",
       "document_status": "ACTIVE",
-      "expected_hash": "2f366a9e2eaa2cb6cde163e1f8bbebede5bf676ce3a2ff358815dc6bf1ffaffd",
+      "expected_hash": "f1c9440387de88ad593ab30cfb863dbadfb530272ebb5852f1f8b28e0233c3b5",
       "lock_state": "LOCKED",
       "path": "docs/contracts/interface_contract_cli_command.md",
-      "sha256": "2f366a9e2eaa2cb6cde163e1f8bbebede5bf676ce3a2ff358815dc6bf1ffaffd",
+      "sha256": "f1c9440387de88ad593ab30cfb863dbadfb530272ebb5852f1f8b28e0233c3b5",
       "source_of_truth": true,
       "supersedes": [],
-      "version": "1.0.4"
+      "version": "1.0.6"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -3613,12 +3613,12 @@
   "prospective_lock_grant": {
     "contract_version": "DocumentLockRegistration/v3",
     "grant": {
-      "path": "runtime/artifacts/governance/document-lock/er-008-research-storage-20261126T122559Z/retry-01/owner-application-grant.json",
-      "sha256": "a0cff0e0e56d62b9a14a69012c08da6016f0fb92e35a26e30ae71513817662ba"
+      "path": "runtime/artifacts/governance/document-lock/pacis-cli-lf-20261129/application/owner-application-grant.json",
+      "sha256": "1d69cd6cff2ea5a2baf7931c4300da08f4ef85c7d2027d6fd923d8fc50e3c832"
     },
     "predecessor": {
-      "path": "runtime/artifacts/governance/document-lock/er-008-research-storage-20261126T122559Z/before/authority-context.json",
-      "sha256": "9b83a272db20c9ce14e6d1d6e6c19c8f497f4883388f7585999c48e39fe9bd10"
+      "path": "runtime/artifacts/governance/document-lock/pacis-cli-lf-20261129/before/authority-context.json",
+      "sha256": "a3371efbbcf0313fc984368e0d4dfff19546c3c967d0d23a49e5e525769849d9"
     }
   },
   "schema_version": "1.0.0",

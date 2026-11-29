@@ -24,6 +24,20 @@ from ai4binance.schemas import (
 ZERO = Decimal("0")
 
 
+def structural_level_id(
+    snapshot: MarketSnapshot,
+    timeframe: str,
+    level_type: str,
+    anchor: str,
+    center: Decimal,
+) -> str:
+    identity = (
+        f"{snapshot.market_type}|{snapshot.symbol}|{timeframe}|"
+        f"{level_type}|{anchor}|{center}"
+    )
+    return "level:" + sha256(identity.encode()).hexdigest()[:20]
+
+
 @dataclass(frozen=True, slots=True)
 class StructuralLevelMapEngine:
     """Enrich the existing support/resistance owner into shared zones."""
@@ -211,10 +225,6 @@ class StructuralLevelMapEngine:
             (level_type == "support" and latest_close < price_low)
             or (level_type == "resistance" and latest_close > price_high)
         )
-        identity = (
-            f"{snapshot.market_type}|{snapshot.symbol}|{timeframe}|"
-            f"{level_type}|{anchor}|{center}"
-        )
         average_volume = sum((c.volume for c in typed_candles), ZERO) / Decimal(
             max(1, len(typed_candles))
         )
@@ -227,7 +237,9 @@ class StructuralLevelMapEngine:
             else ZERO
         )
         return StructuralLevelEvidence(
-            level_id="level:" + sha256(identity.encode()).hexdigest()[:20],
+            level_id=structural_level_id(
+                snapshot, timeframe, level_type, anchor, center
+            ),
             level_type=level_type.upper(),
             price_low=price_low,
             price_high=price_high,

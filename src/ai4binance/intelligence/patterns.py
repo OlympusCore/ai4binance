@@ -2,18 +2,28 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
+from itertools import pairwise
 
+from ai4binance.data.timeframes import timeframe_duration
 from ai4binance.intelligence.contracts import (
+    ConfirmedSwing,
     PatternHypothesisEvidence,
     PatternLifecycleState,
     ScenarioDirection,
+    StructureEvent,
     TimeframeStructureEvidence,
 )
 from ai4binance.intelligence.method_registry import recorded_lineage
 from ai4binance.intelligence.structure import MarketStructureEngine
-from ai4binance.schemas import AgentResult, MarketSnapshot, is_usable_agent_result
+from ai4binance.schemas import (
+    AgentResult,
+    MarketSnapshot,
+    OHLCVCandle,
+    is_usable_agent_result,
+)
 
 PATTERN_AGENTS = (
     "chart_pattern",
@@ -459,11 +469,24 @@ class HarmonicPatternEngine:
 
 
 @dataclass(frozen=True, slots=True)
+class ElliottImpulseEvidence:
+    """Closed-bar structure and wave geometry for research consumers."""
+
+    structure_change: StructureEvent
+    points: tuple[ConfirmedSwing, ...]
+    wave_2_retracement: Decimal
+    wave_4_retracement: Decimal
+    invalidation_level: Decimal
+
+
+@dataclass(frozen=True, slots=True)
 class ElliottWaveHypothesisEngine:
     """Evaluate explicit impulse rules without inventing opposite wave counts."""
 
     @staticmethod
-    def detect(structure: TimeframeStructureEvidence) -> dict[str, object] | None:
+    def _confirmed_impulse_points(
+        structure: TimeframeStructureEvidence,
+    ) -> tuple[ConfirmedSwing, ...] | None:
         swings = MarketStructureEngine.alternating_swings(structure.swings)
         if len(swings) < 6:
             return None
@@ -474,6 +497,14 @@ class ElliottWaveHypothesisEngine:
             return None
         if p3 - p2 < min(p1 - p0, p5 - p4):
             return None
+        return points
+
+    @staticmethod
+    def detect(structure: TimeframeStructureEvidence) -> dict[str, object] | None:
+        points = ElliottWaveHypothesisEngine._confirmed_impulse_points(structure)
+        if points is None:
+            return None
+        sign = 1 if points[1].price > points[0].price else -1
         return {
             "method": "CONFIRMED_IMPULSE_RULES",
             "wave_rules": "W2_ORIGIN;W3_NOT_SHORTEST;W4_NO_OVERLAP",
@@ -486,6 +517,75 @@ class ElliottWaveHypothesisEngine:
             ),
             "heuristic": "DEGREE_AND_CORRECTION_UNRESOLVED",
         }
+
+    def observe_impulse(
+        self,
+        timeframe: str,
+        candles: tuple[OHLCVCandle, ...],
+        *,
+        as_of: datetime,
+    ) -> ElliottImpulseEvidence | None:
+        """Observe the latest completed impulse after a closed-bar structure change."""
+        if as_of.utcoffset() is None:
+            raise ValueError("Elliott observation as_of must be timezone-aware")
+        duration = timeframe_duration(timeframe)
+        rows = tuple(row for row in candles if row.timestamp + duration <= as_of)
+        if (
+            len(rows) < 51
+            or as_of - (rows[-1].timestamp + duration) >= duration
+            or any(b.timestamp - a.timestamp != duration for a, b in pairwise(rows))
+        ):
+            return None
+        wave_structure = MarketStructureEngine(pivot_left=5, pivot_right=5).analyze(
+            timeframe, rows
+        )
+        points = self._confirmed_impulse_points(wave_structure)
+        if points is None:
+            return None
+        p0, p1, p2, p3, p4, _ = points
+        long = p1.price > p0.price
+        direction = ScenarioDirection.LONG if long else ScenarioDirection.SHORT
+        structural = MarketStructureEngine(
+            pivot_left=10, pivot_right=10, minimum_candles=50
+        ).analyze(timeframe, rows)
+        changes = tuple(
+            event
+            for event in structural.events
+            if event.event_type.startswith("CHOCH_")
+        )
+        change = next(
+            (
+                event
+                for event in reversed(changes)
+                if event.occurred_at <= p1.available_at
+            ),
+            None,
+        )
+        if (
+            change is None
+            or change.direction != direction
+            or change.occurred_at <= p0.occurred_at
+            or not min(p0.price, p1.price) < change.level < max(p0.price, p1.price)
+        ):
+            return None
+        if any(
+            event.direction != direction and event.occurred_at > change.occurred_at
+            for event in changes
+        ):
+            return None
+        if any(
+            (row.close < p4.price if long else row.close > p4.price)
+            for row in rows
+            if row.timestamp + duration >= p4.available_at
+        ):
+            return None
+        return ElliottImpulseEvidence(
+            structure_change=change,
+            points=points,
+            wave_2_retracement=(p1.price - p2.price) / (p1.price - p0.price),
+            wave_4_retracement=(p3.price - p4.price) / (p3.price - p2.price),
+            invalidation_level=p4.price,
+        )
 
     def build(
         self, evidence: PatternHypothesisEvidence

@@ -420,6 +420,25 @@ class BinanceVisionFuturesReplayIngestor:
             ),
         }
 
+    def verified_monthly_klines(
+        self,
+        symbol: str,
+        timeframe: str,
+        month: date,
+    ) -> tuple[VerifiedFuturesSourceFile, tuple[OHLCVCandle, ...]]:
+        """Read published contract-trade candles with source and checksum binding."""
+        if not _SYMBOL_PATTERN.fullmatch(symbol) or month.day != 1:
+            raise ValueError("monthly Futures archive identity is invalid")
+        if timeframe not in {"5m", "15m", "1h", "4h"}:
+            raise ValueError("monthly Futures archive timeframe is unsupported")
+        key = (
+            f"data/futures/um/monthly/klines/{symbol}/{timeframe}/"
+            f"{symbol}-{timeframe}-{month:%Y-%m}.zip"
+        )
+        source, raw = self._verified_rows("klines", key, _KLINE_FIELDS)
+        duration = timeframe_duration(timeframe)
+        return source, tuple(self._candle(row, duration) for row in raw)
+
     def _verified_rows(
         self,
         kind: str,

@@ -37,6 +37,107 @@ class OpportunityOutcomeClass(StrEnum):
     UNRESOLVED = "UNRESOLVED"
 
 
+class BarrierOutcome(StrEnum):
+    TARGET_FIRST = "TARGET_FIRST"
+    STOP_FIRST = "STOP_FIRST"
+    TIMEOUT = "TIMEOUT"
+    AMBIGUOUS = "AMBIGUOUS"
+    INCOMPLETE = "INCOMPLETE"
+    DATA_GAP = "DATA_GAP"
+
+
+@dataclass(frozen=True, slots=True)
+class BarrierEvaluation:
+    outcome: BarrierOutcome
+    observed_at: datetime | None
+    resolution_timeframe: str | None
+
+
+def evaluate_forecast_barriers(
+    *,
+    observed_at: datetime,
+    horizon: int,
+    timeframe: str,
+    bullish: bool,
+    target: Decimal,
+    stop: Decimal,
+    future: Sequence[OHLCVCandle],
+    finer: Sequence[OHLCVCandle] = (),
+) -> BarrierEvaluation:
+    """Score a complete post-observation window; ambiguous touches stay censored."""
+    _require_aware(observed_at, "forecast observation time")
+    duration = TIMEFRAME_DURATIONS[timeframe]
+    ordered = stop < target if bullish else target < stop
+    if horizon < 1 or not ordered or min(stop, target) <= ZERO:
+        raise ValueError("forecast barrier geometry is invalid")
+    end = observed_at + duration * horizon
+    rows = tuple(row for row in future if observed_at <= row.timestamp < end)
+    for index, row in enumerate(rows):
+        if row.timestamp != observed_at + duration * index:
+            return BarrierEvaluation(BarrierOutcome.DATA_GAP, None, None)
+    if len(rows) < horizon:
+        return BarrierEvaluation(BarrierOutcome.INCOMPLETE, None, None)
+    for row in rows:
+        outcome = _barrier_touch(row, target=target, stop=stop, bullish=bullish)
+        if outcome is BarrierOutcome.AMBIGUOUS and timeframe == "15m":
+            subrows = tuple(
+                c
+                for c in finer
+                if row.timestamp <= c.timestamp < row.timestamp + duration
+            )
+            resolved = _finer_barrier_touch(row, subrows, target, stop, bullish)
+            if resolved is not None:
+                return resolved
+        if outcome is not None:
+            return BarrierEvaluation(outcome, row.timestamp + duration, timeframe)
+    return BarrierEvaluation(BarrierOutcome.TIMEOUT, end, timeframe)
+
+
+def _finer_barrier_touch(
+    parent: OHLCVCandle,
+    rows: Sequence[OHLCVCandle],
+    target: Decimal,
+    stop: Decimal,
+    bullish: bool,
+) -> BarrierEvaluation | None:
+    """Resolve a 15m tie only with a consistent same-venue 5m decomposition."""
+    duration = TIMEFRAME_DURATIONS["5m"]
+    if (
+        tuple(row.timestamp for row in rows)
+        != tuple(parent.timestamp + duration * offset for offset in range(3))
+        or rows[0].open != parent.open
+        or rows[-1].close != parent.close
+        or min(row.low for row in rows) != parent.low
+        or max(row.high for row in rows) != parent.high
+    ):
+        return None
+    for row in rows:
+        result = _barrier_touch(row, target=target, stop=stop, bullish=bullish)
+        if result is not None:
+            return BarrierEvaluation(result, row.timestamp + duration, "5m")
+    return None
+
+
+def _barrier_touch(
+    candle: OHLCVCandle,
+    *,
+    target: Decimal,
+    stop: Decimal,
+    bullish: bool,
+) -> BarrierOutcome | None:
+    target_hit = (
+        _first_level_hit((candle,), target, bullish=bullish, favorable=True) == 0
+    )
+    stop_hit = _first_level_hit((candle,), stop, bullish=bullish, favorable=False) == 0
+    if target_hit and stop_hit:
+        return BarrierOutcome.AMBIGUOUS
+    if target_hit:
+        return BarrierOutcome.TARGET_FIRST
+    if stop_hit:
+        return BarrierOutcome.STOP_FIRST
+    return None
+
+
 class MissedOpportunityCause(StrEnum):
     UNIVERSE_EXCLUDED = "UNIVERSE_EXCLUDED"
     DATA_UNAVAILABLE = "DATA_UNAVAILABLE"

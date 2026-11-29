@@ -2,7 +2,7 @@
 document_id: AI4B-CLI-IFC-001
 title: AI4BINANCE CLI Command Contract
 document_type: INTERFACE_CONTRACT
-version: 1.0.4
+version: 1.0.6
 status: ACTIVE
 owner: Enterprise Knowledge Governance
 authority_level: NORMATIVE
@@ -108,6 +108,38 @@ research cycle and its `once` and `daemon` entry points. Replay datasets are
 written below `runtime/data/datasets/futures/multitf/`; validation and tuning
 evidence remain under `runtime/artifacts/validation/`. This command is
 research-only and cannot grant execution, promotion, or live-order authority.
+
+### Standalone PACIS Historical Replay
+
+Run the standalone research command from the repository root with the supported
+Python runtime:
+
+    python -B -m ai4binance.cli.futures_multitf pacis-replay
+
+The command runs one offline replay of the Binance USD-M BTCUSDT pilot on
+closed 15-minute decision candles from 2024-09-01 through 2025-08-01 exclusive
+(UTC). It reads checksum-verified local archives under
+`runtime/data/market_sources/` and requires the 15-minute, 1-hour, and 4-hour
+series. Available 5-minute archive data can resolve barrier order. Missing
+5-minute months are recorded. The `--max-cycles` option is invalid for this
+subcommand.
+
+- `src/ai4binance/intelligence/levels.py` owns the shared structural level
+  map and its stable level identifiers.
+- `src/ai4binance/intelligence/pacis.py` identifies failed breakouts, freezes
+  the structural target and invalidation at decision time, and attaches
+  confirmed Elliott impulse evidence when available at that cutoff.
+- `src/ai4binance/research/pacis.py` loads the verified archives, evaluates
+  subsequent barrier outcomes, and persists forecasts, outcomes, and the
+  report under `runtime/artifacts/research/pacis/<dataset-id>/`.
+
+On success, exit code 0 reports `report_path`, `forecast_count`, and
+`paper_trade_count` as JSON on standard output. An unavailable required
+archive returns exit code 1 and `DATA_UNAVAILABLE`. Argument errors return
+exit code 2. Replay evidence retains `RESEARCH_ONLY`,
+`execution_allowed=false`, and `LIVE_ORDER_BLOCKED`. The replay records
+`NO_ORDER` for paper execution. `tests/test_pacis.py` covers decision-time
+causality, forecast outcomes, and the paper execution boundary.
 
 ### Standalone Futures OOS Publication
 
