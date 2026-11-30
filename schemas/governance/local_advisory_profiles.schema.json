@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai4binance.local/schemas/governance/local_advisory_profiles.schema.json",
+  "title": "AI4BINANCE Local Advisory Profile Roster",
+  "description": "Structure of the local draft roster consumed by the advisory workbench.",
+  "$ref": "#/$defs/Roster",
+  "$defs": {
+    "ShortText": {"type": "string", "pattern": "\\S", "maxLength": 180},
+    "Guidance": {"type": "string", "pattern": "\\S", "maxLength": 2000},
+    "Roster": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "lifecycle_status", "promotion_status", "execution_allowed", "live_eligibility_status", "profiles"],
+      "properties": {
+        "schema_version": {"type": "integer", "const": 1},
+        "lifecycle_status": {"const": "DRAFT"},
+        "promotion_status": {"const": "RESEARCH_ONLY"},
+        "execution_allowed": {"const": false},
+        "live_eligibility_status": {"const": "LIVE_ORDER_BLOCKED"},
+        "provenance": {"type": "object"},
+        "criterion_guidance": {"type": "object", "additionalProperties": {"type": "object"}},
+        "profiles": {
+          "type": "array",
+          "minItems": 10,
+          "maxItems": 10,
+          "items": {"$ref": "#/$defs/ProfileRevision"}
+        }
+      }
+    },
+    "ProfileRevision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "revision", "assigned_task_ids", "profile"],
+      "properties": {
+        "id": {"type": "string", "format": "uuid"},
+        "revision": {"type": "integer", "minimum": 1},
+        "saved_at": {"type": "string", "format": "date-time"},
+        "assigned_task_ids": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "\\S", "maxLength": 90}
+        },
+        "profile": {"$ref": "#/$defs/Profile"}
+      }
+    },
+    "Profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "role", "reviewer", "instruction_language", "personality", "principle", "job", "inputs", "output", "stop", "capabilities"],
+      "properties": {
+        "name": {"$ref": "#/$defs/ShortText"},
+        "role": {"$ref": "#/$defs/ShortText"},
+        "reviewer": {"$ref": "#/$defs/ShortText"},
+        "instruction_language": {"const": "en-US"},
+        "personality": {"$ref": "#/$defs/Guidance"},
+        "principle": {"$ref": "#/$defs/Guidance"},
+        "job": {"$ref": "#/$defs/Guidance"},
+        "inputs": {"$ref": "#/$defs/Guidance"},
+        "output": {"$ref": "#/$defs/Guidance"},
+        "stop": {"$ref": "#/$defs/Guidance"},
+        "capabilities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 12,
+          "items": {"type": "string", "pattern": "\\S", "maxLength": 1500}
+        },
+        "criteria_edition": {"$ref": "#/$defs/ShortText"},
+        "criterion_ids": {"type": "array", "items": {"$ref": "#/$defs/ShortText"}},
+        "review_check": {"$ref": "#/$defs/ShortText"},
+        "review_markers": {"$ref": "#/$defs/ShortText"}
+      }
+    }
+  }
+}

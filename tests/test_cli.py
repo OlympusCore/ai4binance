@@ -1940,6 +1940,27 @@ def test_virtual_market_daemon_runs_bounded_cycles_and_persists_safe_state(
     assert payload["cycle_count"] == 2
     assert payload["cycle_exit_code"] == 0
     assert payload["cycle_blockers"] == []
+    assert payload["research_strategies"] == [
+        {
+            "strategy_id": "MSPACIS",
+            "strategy_version": "14",
+            "scopes": [
+                ["SPOT", "HOTUSDT", "15m"],
+                ["SPOT", "HOTUSDT", "1h"],
+                ["SPOT", "HOTUSDT", "4h"],
+                ["SPOT", "HOTUSDT", "1d"],
+                ["USD_M_FUTURES", "BTCUSDT", "15m"],
+                ["USD_M_FUTURES", "BTCUSDT", "1h"],
+                ["USD_M_FUTURES", "BTCUSDT", "4h"],
+            ],
+            "source_sha256": (
+                "e95799dafbc71c8f647b89abad5f192c85315571e072bc68e3c6073b7dd32b39"
+            ),
+            "promotion_status": "RESEARCH_ONLY",
+            "execution_allowed": False,
+            "live_eligibility_status": "LIVE_ORDER_BLOCKED",
+        }
+    ]
     assert payload["execution_surface"] == "VIRTUAL_MARKET"
     assert payload["automation_mode"] == "BOUNDED_AUTONOMOUS_SIMULATION"
     assert payload["promotion_status"] == "RESEARCH_ONLY"

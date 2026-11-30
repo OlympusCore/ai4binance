@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-REG-AGT-001
 title: AI4BINANCE Agent Registry
 document_type: REGISTRY
-version: 1.10.0
+version: 1.13.0
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -117,3 +117,79 @@ implement independent eligibility rules.
 | AIO-AGT-003 | AI orchestration worker role package | Enterprise Governance | ACTIVE | ADVISORY_ONLY; bounded task output only | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
 | AIO-AGT-004 | AI orchestration control reviewer role package | Quality Governance | ACTIVE | VETO_OR_REVIEW_ONLY; cannot suppress findings or approve live execution | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
 | AIO-AGT-005 | AI orchestration evidence recorder role package | Audit Governance | ACTIVE | RECORD_ONLY; cannot alter decisions or evidence claims | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
+## Advisory Task Allocation Candidate
+
+The manual evaluation roster binds each task to a profile in
+`config/agents/advisory_profiles.yaml`. The following allocation records the
+proposed recipients for the registered orchestration responsibilities.
+Formal reassignment and profile activation require the governed transition
+and the applicable evidence for each role.
+
+| Registered responsibility | Draft profile | Advisory assignment |
+| --- | --- | --- |
+| `AIO-AGT-001` | `Coordinator` | Classify incoming work and identify its scope and authority ceiling. |
+| `AIO-AGT-002` | `Coordinator` | Prepare a bounded work package, its prerequisites, and its review rule. |
+| `AIO-AGT-003` | `SoftwareDeveloper` | Prepare software delivery proposals. For other worker requests, select the specialist associated with the registered task ID. |
+| `AIO-AGT-004` | `RiskValidationOfficer` | Review risk and validation findings and report unresolved blockers. |
+| `AIO-AGT-005` | `Auditor` | Prepare source-linked evidence records for audit review. |
+
+The allocation covers work preparation, review, and evidence recording.
+Deterministic controls retain decision, risk, validation, and execution
+authority. The registry entries above record the current lifecycle states.
+
+## Local Advisory Profile Authority
+
+The Human Owner delegates the `agent_governance` role to the local advisory
+workbench for evaluating the two listed lifecycle transitions on the exact
+ten-profile roster. The owner principal shown below is the delegating
+GovernanceOwner. The workbench is the evaluation actor.
+
+Lifecycle eligibility, agent and paper evidence, quality, approvals, and
+protected state updates follow the existing governed procedures. This
+assignment does not authorize an order, a deployment, or a state write.
+
+<!-- LOCAL_ADVISORY_ROLE_ASSIGNMENT -->
+```json
+{
+  "authority": "agent_governance",
+  "configuration_sha256": "b80001ea024152b3ba1ea5461f1e7e6f32003ebe89ab7341877da04b8fcfd968",
+  "contract_version": "LocalAdvisoryRoleAssignment/v1",
+  "evaluation_actor": "local-advisory-workbench",
+  "execution_allowed": false,
+  "live_eligibility_status": "LIVE_ORDER_BLOCKED",
+  "owner_principal_id": "huseyin-governance-owner-principal",
+  "owner_role": "GovernanceOwner",
+  "purpose": "EVALUATE_ONLY",
+  "transitions": {
+    "ACTIVATE": "ACTIVE",
+    "PROMOTE": "PAPER_APPROVED"
+  }
+}
+```
+<!-- END_LOCAL_ADVISORY_ROLE_ASSIGNMENT -->
+
+## First Local Advisory Profile Transition
+
+The first advancement for the ten profile revisions bound to roster SHA-256
+`b80001ea024152b3ba1ea5461f1e7e6f32003ebe89ab7341877da04b8fcfd968` is `DRAFT -> BACKTESTED`.
+This advisory qualification checkpoint preserves `RESEARCH_ONLY`,
+`execution_allowed=false`, and `LIVE_ORDER_BLOCKED`.
+
+Enterprise Governance owns registration of a bounded state-change entry point
+for this transition. Apply the existing governed-object enforcement gates and
+the canonical lifecycle order. This entry confers no role or write permission.
+The transition remains blocked until that entry point is registered and verified.
+
+Bind the review subject to each profile and revision, the roster and schema
+digests, the fixed evaluation plan, the recorded outputs, and their source and
+prompt bindings. Independent Model Validation must issue an authenticated
+result over the exact subject. The validator must be authorized for this scope
+and independent of the evidence producer. Failed, missing, revoked, stale,
+or mismatched validation blocks advancement.
+
+Require separate consequential authorization for the exact profile scope,
+transition, and evidence. An authorized implementation must record the prior
+and new states and their evidence in one auditable transaction. Publish the
+new state after that transaction succeeds, reject conflicting states or
+revisions, and return the previously recorded result on an exact retry.
+This checkpoint confers no eligibility for later stages on its own.

@@ -313,6 +313,12 @@ def test_virtual_strategy_portfolio_registry_is_bounded_to_four_families() -> No
     )
     assert registry.get("TREND_PULLBACK").supported_regimes == ("TREND_UP",)
     assert registry.get("MEAN_REVERSION").supported_regimes == ("RANGE",)
+    (mspacis,) = registry.research_strategies
+    assert (mspacis.strategy_id, mspacis.strategy_version) == ("MSPACIS", "14")
+    assert mspacis.promotion_status is ValidationStatus.RESEARCH_ONLY
+    assert mspacis.execution_allowed is False
+    assert not registry.supports_playbook("MSPACIS")
+    assert not registry.supports_playbook("mspacis")
 
     with pytest.raises(ValueError, match="one family"):
         VirtualStrategyPortfolioRegistry(

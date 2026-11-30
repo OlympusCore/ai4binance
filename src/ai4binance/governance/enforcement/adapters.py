@@ -14,6 +14,10 @@ from ai4binance.events.traceability import (
     canonical_trace_journal_path,
 )
 from ai4binance.governance.architecture.observation import consume_core_output
+from ai4binance.governance.enforcement.advisory_lifecycle import (
+    apply_advisory_backtest,
+    build_advisory_transition_report,
+)
 from ai4binance.governance.enforcement.contracts import (
     EnforcementDecision,
     EnforcementOutcome,
@@ -295,4 +299,60 @@ def envelope_from_execution_authority_profile(
         evidence_refs=(),
         permission_profile_ref=profile.authority_profile_id,
         classification="INTERNAL",
+    )
+
+
+def evaluate_advisory_transitions(root: Path, target: str) -> dict[str, object]:
+    """Evaluate registered advisory transitions through the shared engine."""
+    return build_advisory_transition_report(
+        root, target, evaluate=evaluate_registered_entrypoint
+    )
+
+
+def prepare_advisory_backtest_authorization(
+    root: Path, review_sha256: str
+) -> dict[str, object]:
+    """Expose the engine's exact scope for human review without granting approval."""
+    registry = load_enforcement_profile_registry(
+        root.resolve() / "config/governance/enforcement_profiles.yaml"
+    )
+    profile = registry.profile_for_object_type("AGENT_CARD")
+    if profile is None:
+        raise ValueError("LOCAL_ADVISORY_ENFORCEMENT_PROFILE_UNAVAILABLE")
+    report = build_advisory_transition_report(
+        root,
+        "BACKTESTED",
+        evaluate=evaluate_registered_entrypoint,
+        review_sha256=review_sha256,
+    )
+    rows = report["profiles"]
+    if not isinstance(rows, list):
+        raise ValueError("LOCAL_ADVISORY_VALIDATION_COVERAGE_MISMATCH")
+    fields = ("profile_id", "revision", "object_hash", "scope_hash", "reason_codes")
+    return {
+        "entrypoint": report["entrypoint"],
+        "requested_transition": report["requested_transition"],
+        "review_subject_sha256": review_sha256,
+        "required_approval_class": profile.human_approval_class,
+        "required_authorities": profile.required_authorities,
+        "required_evidence": profile.required_evidence,
+        "engine_status": report["status"],
+        "profile_requests": [{field: row[field] for field in fields} for row in rows],
+    }
+
+
+def apply_registered_advisory_backtest(
+    root: Path,
+    review_subject: dict[str, object],
+    review_sha256: str,
+    *,
+    independent_record: str | None = None,
+) -> dict[str, object]:
+    """Apply the registered transition only after canonical authorization."""
+    return apply_advisory_backtest(
+        root,
+        review_subject,
+        review_sha256,
+        independent_record=independent_record,
+        require=require_registered_entrypoint,
     )

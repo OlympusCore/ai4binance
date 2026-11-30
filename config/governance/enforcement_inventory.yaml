@@ -647,3 +647,48 @@ entries:
       - tests/test_governed_memory_fabric.py
     bypass_possible: false
     consequential: false
+  - entrypoint_id: local_advisory_profile_backtest
+    scope_family: local_advisory_profile_lifecycle
+    object_type: AGENT_CARD
+    action: UPDATE
+    integration_surface: local_advisory_workbench
+    current_enforcer: DeterministicEnforcementEngine
+    coverage_state: BLOCKED
+    status_rationale: The first local advisory transition requires authenticated independent validation, scope-bound consequential authorization, and a verified state writer before admission.
+    authority_source: docs/registries/registry_agent_registry.md
+    policy_source: config/governance/enforcement_profiles.yaml
+    blocker_source: config/governance/blocker_registry.yaml
+    tests:
+      - tests/test_local_advisory_profiles.py
+    bypass_possible: false
+    consequential: true
+  - entrypoint_id: local_advisory_profile_promote
+    scope_family: local_advisory_profile_lifecycle
+    object_type: AGENT_CARD
+    action: PROMOTE
+    integration_surface: local_advisory_workbench
+    current_enforcer: DeterministicEnforcementEngine
+    coverage_state: ROUTED
+    status_rationale: The local workbench evaluates promotion through the shared engine for the approved draft roster before any governed transition.
+    authority_source: docs/governance/policy_organization_authority_agent_lifecycle.md
+    policy_source: config/governance/enforcement_profiles.yaml
+    blocker_source: config/governance/blocker_registry.yaml
+    tests:
+      - tests/test_local_advisory_profiles.py
+    bypass_possible: false
+    consequential: true
+  - entrypoint_id: local_advisory_profile_activate
+    scope_family: local_advisory_profile_lifecycle
+    object_type: AGENT_CARD
+    action: ACTIVATE
+    integration_surface: local_advisory_workbench
+    current_enforcer: DeterministicEnforcementEngine
+    coverage_state: ROUTED
+    status_rationale: The local workbench evaluates activation through the shared engine for the approved draft roster before any governed transition.
+    authority_source: docs/governance/policy_organization_authority_agent_lifecycle.md
+    policy_source: config/governance/enforcement_profiles.yaml
+    blocker_source: config/governance/blocker_registry.yaml
+    tests:
+      - tests/test_local_advisory_profiles.py
+    bypass_possible: false
+    consequential: true

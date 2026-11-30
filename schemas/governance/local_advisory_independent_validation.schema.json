@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai4binance.local/schemas/governance/local_advisory_independent_validation.schema.json",
+  "title": "AI4BINANCE Local Advisory Independent Validation",
+  "description": "The detached Ed25519 signature covers the UTF-8 statement JSON with sorted keys, ASCII escaping, compact separators and no trailing newline.",
+  "$ref": "#/$defs/record",
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "principal": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$"},
+    "time": {"type": "string", "format": "date-time"},
+    "trust": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version", "role", "validator_principal_id", "roster_sha256",
+        "public_key", "issued_at", "expires_at", "revoked_statement_sha256"
+      ],
+      "properties": {
+        "contract_version": {"const": "LocalAdvisoryIndependentValidator/v1"},
+        "role": {"const": "IndependentValidation"},
+        "validator_principal_id": {
+          "allOf": [
+            {"$ref": "#/$defs/principal"},
+            {"not": {"const": "local-advisory-workbench"}}
+          ]
+        },
+        "roster_sha256": {"$ref": "#/$defs/sha256"},
+        "public_key": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Raw 32-byte Ed25519 public key encoded as lowercase hexadecimal."
+        },
+        "issued_at": {"$ref": "#/$defs/time"},
+        "expires_at": {"$ref": "#/$defs/time"},
+        "revoked_statement_sha256": {
+          "type": "array",
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {"$ref": "#/$defs/sha256"}
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["statement", "signature"],
+      "properties": {
+        "signature": {"type": "string", "pattern": "^[a-f0-9]{128}$"},
+        "statement": {"$ref": "#/$defs/statement"}
+      }
+    },
+    "statement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version", "validator_principal_id", "evidence_producer",
+        "roster_sha256", "review_subject_sha256", "source_state", "target_state",
+        "result", "issued_at", "expires_at"
+      ],
+      "properties": {
+        "contract_version": {"const": "LocalAdvisoryIndependentValidation/v1"},
+        "validator_principal_id": {"$ref": "#/$defs/principal"},
+        "evidence_producer": {"const": "local-advisory-workbench"},
+        "roster_sha256": {"$ref": "#/$defs/sha256"},
+        "review_subject_sha256": {"$ref": "#/$defs/sha256"},
+        "source_state": {"const": "DRAFT"},
+        "target_state": {"const": "BACKTESTED"},
+        "result": {"enum": ["PASS", "FAIL"]},
+        "issued_at": {"$ref": "#/$defs/time"},
+        "expires_at": {"$ref": "#/$defs/time"}
+      }
+    }
+  }
+}

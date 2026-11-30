@@ -94,6 +94,7 @@ from ai4binance.runtime_research_context import (
 )
 from ai4binance.schemas import MarketSnapshot
 from ai4binance.storage import JsonlAuditStore, write_json_object_verified
+from ai4binance.strategies.registry import build_virtual_strategy_portfolio_registry
 from ai4binance.validation.futures_oos import (
     FuturesOosEvidenceQuery,
     FuturesOosEvidenceReader,
@@ -1809,6 +1810,9 @@ def _virtual_market_daemon_state(
         "cycle_count": cycle_count,
         "cycle_exit_code": exit_code,
         "cycle_blockers": [] if exit_code == 0 else ["VIRTUAL_MARKET_CYCLE_FAILED"],
+        "research_strategies": to_primitive(
+            build_virtual_strategy_portfolio_registry().research_strategies
+        ),
         "execution_surface": gate["execution_surface"],
         "authority_profile_id": gate["authority_profile_id"],
         "automation_mode": gate["automation_mode"],

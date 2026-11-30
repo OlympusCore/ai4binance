@@ -2,7 +2,7 @@
 document_id: AI4B-ARCH-STD-AGENT-HARNESS-001
 title: AI4BINANCE Agent Harness Engineering Standard
 document_type: STANDARD
-version: 0.1.0
+version: 0.1.1
 status: DRAFT
 owner: Enterprise Architecture
 technical_owner: Agent Governance
@@ -29,8 +29,11 @@ related_objects:
   - src/ai4binance/agents/orchestrator.py
   - src/ai4binance/local_agent/advisory_runner.py
   - src/ai4binance/local_agent/advisory_harness.py
+  - src/ai4binance/local_agent/profiles.py
+  - src/ai4binance/local_agent/workbench.py
 validated_by:
   - tests/governance/architecture/test_agent_harness_standard.py
+  - tests/test_local_advisory_profiles.py
 ---
 
 # AI4BINANCE Agent Harness Engineering Standard
@@ -295,6 +298,20 @@ Authority remains:
 | Execution eligibility | Governance and execution gates |
 | Human approval | Human governance |
 | Advisory explanation | Agent harness or provider adapter |
+
+### Manual Evaluation of Draft Advisory Profiles
+
+The local workbench may evaluate a draft profile on explicit request.
+`src/ai4binance/local_agent/profiles.py` loads profile revisions, verifies the
+governed role registry, and requires exactly one advisory owner for every
+assignment in scope. Reject missing, conflicting, or unknown assignments before
+model admission.
+
+`src/ai4binance/local_agent/workbench.py` requires an explicit local evidence
+file for profile evaluation. Verify the report's source excerpt against the
+supplied evidence and treat model proposals as inputs to human review. Keep
+profile activation subject to the existing governed lifecycle. Advisory
+assignment carries no tool grant, risk override, or execution permission.
 
 ## 10. Reliability Rules
 

@@ -2723,13 +2723,13 @@
       "authority_scope": "ai_orchestration_role_packages",
       "canonical_path": "docs/registries/registry_agent_registry.md",
       "document_status": "ACTIVE",
-      "expected_hash": "9d873c1a9e8cc5293b3173501485e9cd99778cf1e0400a00461418ffb6cb183e",
+      "expected_hash": "942d0992b4a1b60a9bf33a4d6f9fe35bdb981765235ee8547785601b31f14108",
       "lock_state": "LOCKED",
       "path": "docs/registries/registry_agent_registry.md",
-      "sha256": "9d873c1a9e8cc5293b3173501485e9cd99778cf1e0400a00461418ffb6cb183e",
+      "sha256": "942d0992b4a1b60a9bf33a4d6f9fe35bdb981765235ee8547785601b31f14108",
       "source_of_truth": true,
       "supersedes": [],
-      "version": "1.10.0"
+      "version": "1.13.0"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -2927,13 +2927,13 @@
       "authority_scope": "strategy_registry",
       "canonical_path": "docs/registries/registry_strategy_registry.md",
       "document_status": "ACTIVE",
-      "expected_hash": "3708ead3d451b5382ad2d9253710a6a0af7f6912407304368306539e6a3d59d7",
+      "expected_hash": "60b9f11086b025e7be6da88d842a7b3f2e517860c65b3c6357ae9aa08209e3d9",
       "lock_state": "LOCKED",
       "path": "docs/registries/registry_strategy_registry.md",
-      "sha256": "3708ead3d451b5382ad2d9253710a6a0af7f6912407304368306539e6a3d59d7",
+      "sha256": "60b9f11086b025e7be6da88d842a7b3f2e517860c65b3c6357ae9aa08209e3d9",
       "source_of_truth": true,
       "supersedes": [],
-      "version": "1.0.0"
+      "version": "1.1.0"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -3613,12 +3613,12 @@
   "prospective_lock_grant": {
     "contract_version": "DocumentLockRegistration/v3",
     "grant": {
-      "path": "runtime/artifacts/governance/document-lock/pacis-cli-lf-20261129/application/owner-application-grant.json",
-      "sha256": "1d69cd6cff2ea5a2baf7931c4300da08f4ef85c7d2027d6fd923d8fc50e3c832"
+      "path": "runtime/artifacts/governance/document-lock/advisory-first-transition-20261130T145938163396Z/application/owner-application-grant.json",
+      "sha256": "885a7d93660e3e5b7739fe3a711f1022ff7992356e7b6d19e7ed7d9bf2a37164"
     },
     "predecessor": {
-      "path": "runtime/artifacts/governance/document-lock/pacis-cli-lf-20261129/before/authority-context.json",
-      "sha256": "a3371efbbcf0313fc984368e0d4dfff19546c3c967d0d23a49e5e525769849d9"
+      "path": "runtime/artifacts/governance/document-lock/advisory-first-transition-20261130T145938163396Z/predecessor-context.json",
+      "sha256": "dffc11927e3afe35f270c73b74abafe479d485488a23dff358c450f0921cd622"
     }
   },
   "schema_version": "1.0.0",

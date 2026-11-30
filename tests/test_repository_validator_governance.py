@@ -58,7 +58,7 @@ def test_vnext_governed_document_locks_match_current_content() -> None:
 
     strategy_lock = locked_documents["docs/registries/registry_strategy_registry.md"]
     assert strategy_lock["sha256"] == (
-        "3708ead3d451b5382ad2d9253710a6a0af7f6912407304368306539e6a3d59d7"
+        "60b9f11086b025e7be6da88d842a7b3f2e517860c65b3c6357ae9aa08209e3d9"
     )
 
 

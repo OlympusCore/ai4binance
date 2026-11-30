@@ -9,6 +9,10 @@ from pathlib import Path
 from types import MappingProxyType
 
 from ai4binance.domain import ValidationStatus
+from ai4binance.research.mspacis import (
+    MSPACIS_RESEARCH_LANES,
+    MSPACIS_V14_SOURCE_SHA256,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,10 +234,26 @@ class VirtualStrategyDefinition:
 
 
 @dataclass(frozen=True, slots=True)
+class VirtualResearchStrategyRegistration:
+    """Versioned research registration without an admitted trade playbook."""
+
+    strategy_id: str
+    strategy_version: str
+    scopes: tuple[tuple[str, str, str], ...]
+    source_sha256: str
+    promotion_status: ValidationStatus = field(
+        default=ValidationStatus.RESEARCH_ONLY, init=False
+    )
+    execution_allowed: bool = field(default=False, init=False)
+    live_eligibility_status: str = field(default="LIVE_ORDER_BLOCKED", init=False)
+
+
+@dataclass(frozen=True, slots=True)
 class VirtualStrategyPortfolioRegistry:
     """Canonical bounded portfolio of virtual strategy families."""
 
     strategies: tuple[VirtualStrategyDefinition, ...]
+    research_strategies: tuple[VirtualResearchStrategyRegistration, ...] = ()
     _by_id: Mapping[str, VirtualStrategyDefinition] = field(init=False, repr=False)
     _by_playbook: Mapping[str, VirtualStrategyDefinition] = field(
         init=False,
@@ -242,7 +262,10 @@ class VirtualStrategyPortfolioRegistry:
 
     def __post_init__(self) -> None:
         by_id = {item.strategy_id: item for item in self.strategies}
-        if len(by_id) != len(self.strategies):
+        strategy_ids = by_id.keys() | {
+            strategy.strategy_id for strategy in self.research_strategies
+        }
+        if len(strategy_ids) != len(self.strategies) + len(self.research_strategies):
             raise ValueError("virtual strategy ids must be unique")
         playbook_pairs = {
             playbook: strategy
@@ -749,7 +772,15 @@ def build_virtual_strategy_portfolio_registry() -> VirtualStrategyPortfolioRegis
                     "mean_reversion",
                 ),
             ),
-        )
+        ),
+        research_strategies=(
+            VirtualResearchStrategyRegistration(
+                strategy_id="MSPACIS",
+                strategy_version="14",
+                scopes=MSPACIS_RESEARCH_LANES,
+                source_sha256=MSPACIS_V14_SOURCE_SHA256,
+            ),
+        ),
     )
 
 

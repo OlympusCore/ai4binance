@@ -805,6 +805,7 @@ def test_enforcement_inventory_distinguishes_profile_vs_entrypoint_gaps() -> Non
         "governance_control_plane_update",
         "live_order_execution_intent",
         "approval_record_runtime_mutation",
+        "local_advisory_profile_backtest",
     }
     with pytest.raises(ValueError, match="multiple entrypoints"):
         inventory.entry_for("STRATEGY_DEFINITION", "PROMOTE")
@@ -855,6 +856,9 @@ def test_enforcement_inventory_exports_stable_entrypoint_ids() -> None:
         "approval_record_runtime_mutation",
         "market_snapshot_wire_validation",
         "governed_memory_candidate_intake",
+        "local_advisory_profile_backtest",
+        "local_advisory_profile_promote",
+        "local_advisory_profile_activate",
     )
     assert inventory_scope_families(inventory) == (
         "repository_artifact_mutation",
@@ -872,6 +876,7 @@ def test_enforcement_inventory_exports_stable_entrypoint_ids() -> None:
         "approval_state_changes",
         "snapshot_integrity",
         "memory_authority",
+        "local_advisory_profile_lifecycle",
     )
 
 
@@ -905,6 +910,9 @@ def test_enforcement_inventory_reports_uncovered_consequential_gap_set() -> None
         "provider_model_selection_decision",
         "live_order_execution_intent",
         "approval_record_runtime_mutation",
+        "local_advisory_profile_backtest",
+        "local_advisory_profile_promote",
+        "local_advisory_profile_activate",
     )
     assert uncovered_consequential_entrypoint_ids(inventory) == ()
     assert "calculate_rsi" not in consequential_entrypoint_ids(inventory)

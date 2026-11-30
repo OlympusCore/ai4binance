@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-REG-STR-001
 title: AI4BINANCE Strategy Registry
 document_type: REGISTRY
-version: 1.0.0
+version: 1.1.0
 status: ACTIVE
 owner: Strategy Governance
 authority_level: NORMATIVE
@@ -38,8 +38,11 @@ No strategy entry may imply live approval without explicit OOS, walk-forward, pa
 | BREAKOUT_RETEST | Breakout retest family | Strategy Governance | RESEARCH_ONLY | SPOT, USD_M_FUTURES | RESEARCH_ONLY | `runtime/artifacts/research/backtest/validation/HOTUSDT/1h/breakout_retest.run-card.json` and `runtime/artifacts/research/backtest/validation` |
 | MOMENTUM_CONTINUATION | Momentum continuation family | Strategy Governance | RESEARCH_ONLY | SPOT, USD_M_FUTURES | RESEARCH_ONLY | `runtime/artifacts/research/backtest/validation/HOTUSDT/1h/trend_continuation.run-card.json` and `runtime/artifacts/research/backtest/validation` |
 | MEAN_REVERSION | Mean reversion family | Strategy Governance | RESEARCH_ONLY | SPOT, USD_M_FUTURES | RESEARCH_ONLY | `runtime/artifacts/research/backtest/validation/HOTUSDT/1h/failed_breakout_reversal.run-card.json` and `runtime/artifacts/research/backtest/validation` |
+| MSPACIS | MSPACIS v14 | Strategy Governance | RESEARCH_ONLY | SPOT, USD_M_FUTURES | RESEARCH_ONLY | `src/ai4binance/research/mspacis.py` and `runtime/artifacts/research/mspacis/replay-20260601-to-20261130.json` |
 
 The registry is intentionally bound to repo-local validation evidence roots. A family remains `RESEARCH_ONLY` until its validation summary can demonstrate paper-approved evidence for the family playbooks; the presence of a real run card or validation root is not sufficient by itself.
+
+MSPACIS v14 research scope includes HOTUSDT on SPOT at 15m, 1h, 4h, and 1d, and BTCUSDT on USD_M_FUTURES at 15m, 1h, and 4h. Its historical replay records forecasts from closed candles. VirtualMarket candidate integration, order simulation, out-of-sample validation, and paper approval remain pending. Live eligibility is `LIVE_ORDER_BLOCKED`.
 
 ## Strategy Classification Reference
 

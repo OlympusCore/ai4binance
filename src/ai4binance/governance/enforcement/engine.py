@@ -11,6 +11,14 @@ from pathlib import Path
 from yaml import YAMLError
 
 from ai4binance.application.blocker_registry import load_blocker_registry
+from ai4binance.governance.enforcement.advisory_lifecycle import (
+    ADVISORY_ATTESTATION_PROVIDERS,
+    ADVISORY_AUTHORITY_PROVIDER,
+    ADVISORY_IDENTITY_PROVIDER,
+    ADVISORY_TRANSITION_CHECK_ROUTES,
+    advisory_attestation_matches,
+    advisory_authority_request_matches,
+)
 from ai4binance.governance.enforcement.contracts import (
     AuditReceipt,
     BlockerSnapshot,
@@ -116,6 +124,10 @@ class DeterministicEnforcementEngine:
         entry = (
             None if inventory is None else inventory.entry_for_entrypoint(entrypoint_id)
         )
+        advisory_route = ADVISORY_TRANSITION_CHECK_ROUTES.get(
+            request.requested_transition or ""
+        )
+        identity = request.gate_attestations.get(EnforcementGate.IDENTITY)
         reason = (
             "ENFORCEMENT_INVENTORY_INVALID"
             if inventory is None
@@ -124,6 +136,13 @@ class DeterministicEnforcementEngine:
             else "ENFORCEMENT_ENTRYPOINT_SCOPE_MISMATCH"
             if (entry.object_type, entry.action)
             != (envelope.object_type, request.action)
+            else "ENFORCEMENT_ENTRYPOINT_SCOPE_MISMATCH"
+            if entry.scope_family == "local_advisory_profile_lifecycle"
+            and (
+                advisory_route != (entrypoint_id, request.action)
+                or identity is None
+                or identity.provider_id != ADVISORY_IDENTITY_PROVIDER
+            )
             else "ENFORCEMENT_ENTRYPOINT_BLOCKED"
             if entry.coverage_state is not EnforcementCoverageState.ROUTED
             or entry.bypass_possible
@@ -266,6 +285,18 @@ class DeterministicEnforcementEngine:
                     reason_codes=("AUTHORITY_CONTEXT_MISSING",),
                     blockers=("AUTHORITY_CONTEXT_MISSING",),
                 )
+            authority = request.gate_attestations.get(gate)
+            if (
+                authority is not None
+                and authority.provider_id == ADVISORY_AUTHORITY_PROVIDER
+                and not advisory_authority_request_matches(request)
+            ):
+                return EnforcementControlResult(
+                    gate=gate,
+                    outcome=EnforcementOutcome.DENY,
+                    reason_codes=("AUTHORITY_REQUEST_SCOPE_MISMATCH",),
+                    blockers=("AUTHORITY_REQUEST_SCOPE_MISMATCH",),
+                )
             attestation_result = self._verified_attestation_gate(
                 gate,
                 envelope,
@@ -319,7 +350,10 @@ class DeterministicEnforcementEngine:
                     return EnforcementControlResult(
                         gate=gate,
                         outcome=EnforcementOutcome.DENY,
-                        reason_codes=("LIFECYCLE_SOURCE_STATE_FORBIDDEN",),
+                        reason_codes=(
+                            *attestation_result.reason_codes,
+                            "LIFECYCLE_SOURCE_STATE_FORBIDDEN",
+                        ),
                         blockers=("LIFECYCLE_SOURCE_STATE_FORBIDDEN",),
                     )
                 if request.requested_transition not in action_rule.allowed_to:
@@ -778,6 +812,13 @@ class DeterministicEnforcementEngine:
             "provider_version"
         ) or attestation.policy_version != provider.get("policy_version"):
             return f"{attestation.gate.value}_ATTESTATION_POLICY_MISMATCH"
+        if attestation.provider_id in ADVISORY_ATTESTATION_PROVIDERS and (
+            self.evidence_root is None
+            or not advisory_attestation_matches(
+                self.evidence_root, envelope, attestation
+            )
+        ):
+            return f"{attestation.gate.value}_ATTESTATION_PROVIDER_SCOPE_MISMATCH"
         return self._attestation_evidence_error(attestation)
 
     def _attestation_evidence_error(

@@ -821,7 +821,15 @@ core_modules:
     accountability_refs: *core_accountability_refs
     term_id: AI4B-TERM-SYSTEM-CORE-001
     component_ids: [core-architecture-framework, event-replay, governed-object-enforcement, logical-architecture-registry, policy]
-    enforcement_entrypoints: [repository_artifact_update, policy_document_update, governance_control_plane_update, approval_record_runtime_mutation, governed_parameter_activation]
+    enforcement_entrypoints:
+      - repository_artifact_update
+      - policy_document_update
+      - governance_control_plane_update
+      - approval_record_runtime_mutation
+      - governed_parameter_activation
+      - local_advisory_profile_backtest
+      - local_advisory_profile_promote
+      - local_advisory_profile_activate
     assurance:
       <<: *core_assurance
       resource_budget_ref: config/operations/core_resource_budgets/system_core.yaml
