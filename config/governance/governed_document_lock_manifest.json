@@ -2723,13 +2723,13 @@
       "authority_scope": "ai_orchestration_role_packages",
       "canonical_path": "docs/registries/registry_agent_registry.md",
       "document_status": "ACTIVE",
-      "expected_hash": "942d0992b4a1b60a9bf33a4d6f9fe35bdb981765235ee8547785601b31f14108",
+      "expected_hash": "887df1bb15b2e1b7bd4ce857eb02cfa7c92c567733ba33288d0542ec9d9cd5ad",
       "lock_state": "LOCKED",
       "path": "docs/registries/registry_agent_registry.md",
-      "sha256": "942d0992b4a1b60a9bf33a4d6f9fe35bdb981765235ee8547785601b31f14108",
+      "sha256": "887df1bb15b2e1b7bd4ce857eb02cfa7c92c567733ba33288d0542ec9d9cd5ad",
       "source_of_truth": true,
       "supersedes": [],
-      "version": "1.13.0"
+      "version": "1.14.0"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -3613,12 +3613,12 @@
   "prospective_lock_grant": {
     "contract_version": "DocumentLockRegistration/v3",
     "grant": {
-      "path": "runtime/artifacts/governance/document-lock/advisory-first-transition-20261130T145938163396Z/application/owner-application-grant.json",
-      "sha256": "885a7d93660e3e5b7739fe3a711f1022ff7992356e7b6d19e7ed7d9bf2a37164"
+      "path": "runtime/artifacts/governance/document-lock/legacy-role-suspension-20261130T204334593095Z/application/owner-application-grant.json",
+      "sha256": "052e71484f5a2fb616e0a1a261a50b8c668d7b521f418c1510143e7cb9a6b3f0"
     },
     "predecessor": {
-      "path": "runtime/artifacts/governance/document-lock/advisory-first-transition-20261130T145938163396Z/predecessor-context.json",
-      "sha256": "dffc11927e3afe35f270c73b74abafe479d485488a23dff358c450f0921cd622"
+      "path": "runtime/artifacts/governance/document-lock/legacy-role-suspension-20261130T204334593095Z/predecessor-context.json",
+      "sha256": "2b4f2a0acec8146f18eefaa75b8ccb1b5676f360838baffd81386f5662c9ca2a"
     }
   },
   "schema_version": "1.0.0",

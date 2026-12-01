@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ai4binance.local/schemas/governance/document_lock_preflight.schema.json",
+  "title": "Read-only governed document application preflight",
+  "$ref": "#/$defs/report",
+  "$defs": {
+    "observations": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "read_only", "matching_write_denial"],
+        "properties": {
+          "path": {"type": "string", "minLength": 1},
+          "read_only": {"type": "boolean"},
+          "matching_write_denial": {"type": "boolean"}
+        }
+      }
+    },
+    "report": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "contract_version",
+        "status",
+        "observed_at_utc",
+        "subject_sha256",
+        "blockers",
+        "observations",
+        "application_performed",
+        "execution_allowed",
+        "promotion_status",
+        "live_eligibility_status"
+      ],
+      "properties": {
+        "contract_version": {"const": "DocumentLockApplicationPreflight/v1"},
+        "status": {"enum": ["CHECKED", "BLOCKED"]},
+        "observed_at_utc": {"type": "string", "format": "date-time"},
+        "subject_sha256": {
+          "type": ["null", "string"],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "blockers": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^DOCUMENT_[A-Z_]+$"}
+        },
+        "observations": {"$ref": "#/$defs/observations"},
+        "application_performed": {"const": false},
+        "execution_allowed": {"const": false},
+        "promotion_status": {"const": "RESEARCH_ONLY"},
+        "live_eligibility_status": {"const": "LIVE_ORDER_BLOCKED"}
+      },
+      "if": {"properties": {"status": {"const": "CHECKED"}}},
+      "then": {
+        "properties": {
+          "subject_sha256": {"type": "string"},
+          "blockers": {"maxItems": 0},
+          "observations": {
+            "minItems": 1,
+            "items": {"properties": {"matching_write_denial": {"const": false}}}
+          }
+        }
+      },
+      "else": {"properties": {"blockers": {"minItems": 1}}}
+    }
+  }
+}

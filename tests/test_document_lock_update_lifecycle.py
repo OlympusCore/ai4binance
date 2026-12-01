@@ -8,7 +8,7 @@ import json
 import os
 import shutil
 import subprocess
-from datetime import datetime, timedelta, tzinfo
+from datetime import datetime, timedelta, timezone, tzinfo
 from inspect import unwrap
 from pathlib import Path
 from typing import Any, Self, cast
@@ -18,6 +18,7 @@ import pytest
 from ai4binance.governance import document_lock_authority as authority
 from ai4binance.governance import document_lock_review as review
 from ai4binance.governance import repository_validator as validator
+from ai4binance.ops import document_lock_preflight as preflight
 from tests.test_document_lock_authority import (
     _complete_chain,
     consume,
@@ -802,3 +803,61 @@ def test_verified_predecessor_inputs_remain_literal_evidence(
         validator._verified_document_snapshot_inputs(root)
     )
     assert not tuple(validator._runtime_markdown_authority_findings(root))
+
+
+def test_application_preflight_checks_exact_bytes_and_offset_aware_window(
+    installed: tuple[Path, dict[str, Any], dict[str, bytes]],
+) -> None:
+    root, predecessor, _ = installed
+    paths = ("AGENTS.md", MANIFEST, authority.CONTEXT_PATH)
+    originals = {path: (root / path).read_bytes() for path in paths}
+    candidate = update(root, predecessor, number=1)
+    for path, content in originals.items():
+        (root / path).write_bytes(content)
+    grant = candidate["grant"]["path"]
+    revocations = candidate["revocations"]["path"]
+    within_window = (NOW + timedelta(hours=2, minutes=30)).astimezone(
+        timezone(timedelta(hours=3))
+    )
+    assert preflight.verify_application_evidence(
+        root, grant, revocations, within_window
+    ) == (candidate["subject_sha256"], list(paths))
+    with pytest.raises(ValueError, match="DOCUMENT_REVIEW_PERIOD_INVALID_OR_STALE"):
+        preflight.verify_application_evidence(
+            root, grant, revocations, within_window + timedelta(hours=1)
+        )
+    assert {path: (root / path).read_bytes() for path in paths} == originals
+
+
+def test_application_preflight_reports_write_denial_without_a_receipt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root = Path(__file__).resolve().parents[1]
+    target = "docs/registries/registry_agent_registry.md"
+    monkeypatch.setattr(
+        preflight, "verify_application_evidence", lambda *_: ("a" * 64, [target])
+    )
+    monkeypatch.setattr(
+        preflight,
+        "_windows_observations",
+        lambda *_: [{"path": target, "read_only": True, "matching_write_denial": True}],
+    )
+    result = preflight.preflight(root, "TEST_ONLY-grant", "TEST_ONLY-revocations")
+    assert result["status"] == "BLOCKED"
+    assert result["blockers"] == ["DOCUMENT_PREFLIGHT_WINDOWS_WRITE_DENIAL"]
+    assert result["application_performed"] is False
+    assert result["live_eligibility_status"] == "LIVE_ORDER_BLOCKED"
+
+
+@pytest.mark.skipif(
+    os.name != "nt" or shutil.which("pwsh") is None,
+    reason="Windows PowerShell is required",
+)
+def test_application_preflight_reads_windows_access_for_nested_target() -> None:
+    root = Path(__file__).resolve().parents[1]
+    target = "docs/governance/policy_manifest_governance.md"
+    before = (root / target).read_bytes()
+    (observed,) = preflight._windows_observations(root, [target])
+    assert observed["path"] == target
+    assert isinstance(observed["matching_write_denial"], bool)
+    assert (root / target).read_bytes() == before

@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-REG-AGT-001
 title: AI4BINANCE Agent Registry
 document_type: REGISTRY
-version: 1.13.0
+version: 1.14.0
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -112,11 +112,11 @@ implement independent eligibility rules.
 | agent_id | name | owner | lifecycle_status | authority_boundary | canonical_contract | validated_by |
 | --- | --- | --- | --- | --- | --- | --- |
 | PENDING | Pending canonical agent entry | Enterprise Governance | DRAFT | ADVISORY_ONLY | PENDING | PENDING |
-| AIO-AGT-001 | AI orchestration classifier role package | Enterprise Governance | ACTIVE | ADVISORY_ONLY; cannot approve actions or widen authority | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
-| AIO-AGT-002 | AI orchestration planner role package | Enterprise Governance | ACTIVE | ADVISORY_ONLY; cannot execute worker tasks directly | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
-| AIO-AGT-003 | AI orchestration worker role package | Enterprise Governance | ACTIVE | ADVISORY_ONLY; bounded task output only | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
-| AIO-AGT-004 | AI orchestration control reviewer role package | Quality Governance | ACTIVE | VETO_OR_REVIEW_ONLY; cannot suppress findings or approve live execution | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
-| AIO-AGT-005 | AI orchestration evidence recorder role package | Audit Governance | ACTIVE | RECORD_ONLY; cannot alter decisions or evidence claims | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
+| AIO-AGT-001 | AI orchestration classifier role package | Enterprise Governance | SUSPENDED | ADVISORY_ONLY; cannot approve actions or widen authority | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
+| AIO-AGT-002 | AI orchestration planner role package | Enterprise Governance | SUSPENDED | ADVISORY_ONLY; cannot execute worker tasks directly | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
+| AIO-AGT-003 | AI orchestration worker role package | Enterprise Governance | SUSPENDED | ADVISORY_ONLY; bounded task output only | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
+| AIO-AGT-004 | AI orchestration control reviewer role package | Quality Governance | SUSPENDED | VETO_OR_REVIEW_ONLY; cannot suppress findings or approve live execution | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
+| AIO-AGT-005 | AI orchestration evidence recorder role package | Audit Governance | SUSPENDED | RECORD_ONLY; cannot alter decisions or evidence claims | `docs/governance/framework_orchestration_ai_multi_agent.md`; `docs/reports/governance/evidence_ai_orchestration_agent_review_records.md` | `tests/test_agentic_patterns.py`; `scripts/quality.ps1` |
 ## Advisory Task Allocation Candidate
 
 The manual evaluation roster binds each task to a profile in

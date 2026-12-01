@@ -194,7 +194,8 @@ def _performance(root: Path, roster: AdvisoryRoster) -> dict[str, object]:
     """Summarize recorded advisory outcomes for the exact current revisions."""
     history = _history(root, "runs")
     records = history["records"]
-    assert isinstance(records, list)
+    if not isinstance(records, list):
+        raise AdvisoryRosterError("LOCAL_CONSULTANT_HISTORY_INVALID")
     matches: dict[tuple[str, str], list[str]] = defaultdict(list)
     for filename in records:
         outcome = _bound_run(root / EVIDENCE_DIRECTORY / filename, roster)
