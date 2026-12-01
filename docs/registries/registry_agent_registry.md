@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-REG-AGT-001
 title: AI4BINANCE Agent Registry
 document_type: REGISTRY
-version: 1.15.0
+version: 1.16.0
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -220,3 +220,27 @@ The checkpoint remains blocked pending registration, independent validation,
 and verified transition approval. Consultant retains its read-only advisory
 scope and the separate signature authority rule. The checkpoint preserves
 `RESEARCH_ONLY`, `execution_allowed=false`, and `LIVE_ORDER_BLOCKED`.
+
+## Independent validation of the ten company profiles
+
+Consultant reviews the fixed evaluation plan, the ten original observations,
+and their sources. The registered human validator reviews the evidence and
+Consultant findings independently of the workbench, then signs the actual
+validation result for the post-registration review subject. Consequential
+transition approval is recorded separately. This assignment covers the
+company roster identified below. Consultant has its own qualification process.
+
+<!-- LOCAL_ADVISORY_INDEPENDENT_VALIDATOR -->
+```json
+{
+  "contract_version": "LocalAdvisoryIndependentValidator/v1",
+  "expires_at": "2027-12-31T20:59:59Z",
+  "issued_at": "2026-12-01T18:03:00Z",
+  "public_key": "e2c2b2c187045572f126bd380d5b67afee74c50b3fc263c7671af1d6a7748ebb",
+  "revoked_statement_sha256": [],
+  "role": "IndependentValidation",
+  "roster_sha256": "b80001ea024152b3ba1ea5461f1e7e6f32003ebe89ab7341877da04b8fcfd968",
+  "validator_principal_id": "huseyin-governance-owner-principal"
+}
+```
+<!-- END_LOCAL_ADVISORY_INDEPENDENT_VALIDATOR -->
