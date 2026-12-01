@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-REG-AGT-001
 title: AI4BINANCE Agent Registry
 document_type: REGISTRY
-version: 1.14.0
+version: 1.15.0
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -193,3 +193,30 @@ and new states and their evidence in one auditable transaction. Publish the
 new state after that transaction succeeds, reject conflicting states or
 revisions, and return the previously recorded result on an exact retry.
 This checkpoint confers no eligibility for later stages on its own.
+
+## First Consultant Profile Transition
+
+The first qualification step for Consultant revision 2, profile ID
+`4ad02f33-6bcf-4b52-998a-9e16ab5af01c`, is `DRAFT -> BACKTESTED`.
+The subject is the standalone profile at `config/agents/consultant_profile.yaml`
+with configuration SHA-256
+`14851ea94376eb9e1898370bee7d34eed479cc31705ab34151284070f6b64d7c`.
+The company profile roster retains its separate lifecycle and approval scope.
+
+Enterprise Governance owns registration of the distinct state-change entry point.
+Bind its review to the profile revision and digest, the inspection method,
+and recorded results for allowed sources, missing evidence, restricted
+requests, and the read-only boundary. An authorized validator independent
+of the evidence producer must authenticate the result for that exact subject.
+Require separately verified consequential approval for this transition and
+use the existing governed-object enforcement gates.
+
+Record the prior and new states with their evidence in one auditable
+transaction. Publish the new state only after that transaction succeeds.
+Reject mismatched revisions, self-approval, and absent, stale, revoked,
+or mismatched evidence. An exact retry returns the recorded result.
+
+The checkpoint remains blocked pending registration, independent validation,
+and verified transition approval. Consultant retains its read-only advisory
+scope and the separate signature authority rule. The checkpoint preserves
+`RESEARCH_ONLY`, `execution_allowed=false`, and `LIVE_ORDER_BLOCKED`.
