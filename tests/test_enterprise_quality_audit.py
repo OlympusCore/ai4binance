@@ -121,7 +121,7 @@ def required_oek_text() -> str:
                 '"docs/governance/policy_organization_constitution_handbook.md"'
             ),
             'document_code: "AI4B-OEK-003"',
-            'version: "3.0.0"',
+            'version: "3.0.1"',
             'source_of_truth_scope: "family_index"',
             "frontmatter-note-without-colon",
             "---",
@@ -283,7 +283,7 @@ def test_oek_constitution_compliance_reports_version_and_boundaries(
     report = audit_oek_constitution(root)
 
     assert report.status is OekComplianceStatus.PASSED
-    assert report.version == "3.0.0"
+    assert report.version == "3.0.1"
     assert report.document_code == "AI4B-OEK-003"
     assert report.blockers == ()
     assert report.execution_allowed is False
@@ -458,7 +458,7 @@ def test_oek_gap_analysis_report_rejects_shape_or_authority_drift(
     document_report = OekComplianceReport(
         document_path="docs/governance/policy_organization_constitution_handbook.md",
         status=OekComplianceStatus.PASSED,
-        version="3.0.0",
+        version="3.0.1",
         document_code="AI4B-OEK-003",
         evidence_refs=(
             "doc:docs/governance/policy_organization_constitution_handbook.md",
@@ -488,7 +488,7 @@ def test_oek_gap_analysis_report_rejects_shape_or_authority_drift(
 def test_oek_constitution_compliance_blocks_invalid_frontmatter(
     tmp_path: Path,
 ) -> None:
-    invalid_oek = required_oek_text().replace('version: "3.0.0"', 'version: "2.0"')
+    invalid_oek = required_oek_text().replace('version: "3.0.1"', 'version: "2.0"')
     root = docs_root(tmp_path, required_doc_text(), oek_text=invalid_oek)
 
     report = audit_oek_constitution(root)
@@ -551,7 +551,7 @@ def test_oek_compliance_report_rejects_authority_or_shape_drift(
     values: dict[str, object] = {
         "document_path": "docs/governance/policy_organization_constitution_handbook.md",
         "status": OekComplianceStatus.PASSED,
-        "version": "3.0.0",
+        "version": "3.0.1",
         "document_code": "AI4B-OEK-003",
         "evidence_refs": (
             "doc:docs/governance/policy_organization_constitution_handbook.md",

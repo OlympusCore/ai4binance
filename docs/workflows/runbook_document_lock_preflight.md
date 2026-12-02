@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-RUN-LOCK-001
 title: AI4BINANCE Windows Document Lock Application Preflight
 document_type: RUNBOOK
-version: 1.0.0
+version: 1.0.1
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: REFERENCE
@@ -32,37 +32,83 @@ validated_by:
 
 ## ELI10
 
-Check the owner's exact decision, its validity window, the protected files,
-and Windows access before attempting a governed document update.
+Verify the owner's written decision before opening the approved file locks.
+Check Windows access after opening the locks and before writing any document.
+Restore the locks at the end, even if the update fails.
 
-## Run the check
+## Verify authority with the locks in place
 
 From the repository root, use its Python 3.14 virtual environment with
-`PYTHONPATH=src`.
+`PYTHONPATH=src`. Set `$grantPath` and `$revocationsPath` to the
+repository-relative paths of the actual owner grant and revocation record.
+Before changing file permissions or attributes, run the same evidence check
+used by the full Windows preflight.
+
+```powershell
+@'
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+from ai4binance.ops.document_lock_preflight import verify_application_evidence
+
+subject, targets = verify_application_evidence(
+    Path.cwd(), sys.argv[1], sys.argv[2], datetime.now(UTC)
+)
+print(subject)
+print("\n".join(targets))
+'@ | .venv/Scripts/python.exe -B - $grantPath $revocationsPath
+```
+
+Stop with the locks in place if the command fails or the reported subject and
+targets differ from the approved update. The check verifies the grant,
+revocation record, predecessor, and original file contents. It does not test
+Windows access or authorize a document write.
+
+## Open the approved locks and run Windows preflight
+
+Within the authorized application, capture the original bytes of every file
+the transaction will write, along with each protected target's Windows access
+rules and file attributes. Keep the backup available throughout the transaction
+and arrange restoration before changing the first lock. Temporarily remove only
+the write protection needed on the approved documents and registration manifest.
+For a one-document update, change permissions only on the document and the
+manifest. Leave the authority context's permissions and other paths untouched.
+
+With the approved locks temporarily open and the original file contents still
+in place, run the full preflight using the same grant and revocation record.
 
 ```powershell
 .venv/Scripts/python.exe -B -m ai4binance.ops.document_lock_preflight --grant $grantPath --revocations $revocationsPath
 ```
 
-Pass the repository-relative paths of the actual grant and revocation record.
-The check compares original bytes and predecessor evidence and parses owner
-dates using their original timezone offsets. Use the Python reader for these
-dates. When an operator must inspect a JSON timestamp in PowerShell, use
-`ConvertFrom-Json -DateKind String` on a PowerShell version that supports it.
+The full preflight repeats the evidence check using the current time and then
+inspects Windows access. It emits a read-only JSON report.
 
-- `BLOCKED` means an evidence check failed or Windows access could not be
-  verified by this inspection. A matching write denial is reported separately
-  for each affected path. Stop before any write or rollback attempt.
+- `BLOCKED` means an evidence check failed, the access inspection failed, or
+  the inspection found a matching write denial. Write no update contents.
+  Restore any protections already changed and verify that the original file
+  contents are intact.
 - `CHECKED` means the observed evidence was valid and the inspection found no
-  matching write denial. Full Windows effective access and application
-  acceptance require the existing governed procedure.
+  matching write denial. Proceed with the approved update within the same
+  transaction and grant window. A Windows access or write failure during the
+  transaction triggers recovery.
 
-The check emits a read-only JSON report and grants no authority. Keep the
-approval, revocation and protected-file checks in the canonical application
-procedure. Record only the steps an application actually performed. When a
-failure leaves the original content and protections intact, record the observed
-original hashes and protections. Run rollback for files or protections that
-were changed.
+## Apply, verify, and restore protection
+
+Write only the approved document and registration contents, and update the
+authority context required for that application. Verify the written bytes
+against the reviewed update, including the document hash and version recorded
+in the manifest. On success, immediately restore and verify the original
+Windows access rules and file attributes before recording completion.
+
+On any failure, including a partial unlock, restore all changed protections.
+If writes began, restore the original bytes of every file that changed before
+restoring its protection. Verify the restored hashes, access rules, and file
+attributes. If any restoration cannot be verified, report the affected paths
+and leave the application blocked. Record only actions and results actually
+observed. Installation evidence and final repository acceptance remain subject
+to Core section 3.1.1.
 
 For a new review, store exact source document bytes as evidence payloads with
 the established binary snapshot representation. Retain the reviewed patch and

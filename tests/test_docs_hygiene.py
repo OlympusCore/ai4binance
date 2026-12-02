@@ -451,7 +451,13 @@ def test_core_constitution_change_control_is_synced_across_written_rules() -> No
             "Validator is enforcement.",
             "Quality gate is evidence.",
             "Human governance is consequential authority.",
-            "Runtime is not source-of-truth.",
+            "Runtime contains operational input and output data.",
+            "Authoritative governance decisions, approvals and activation records use",
+            "protected durable storage under Core section 13.1.",
+            (
+                "Follow the permanent GovernanceOwner policy only "
+                "after verified activation"
+            ),
             "LLM is not authority.",
             "Scores cannot hide blockers.",
             "LIVE remains blocked.",

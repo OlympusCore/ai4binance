@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-FRM-001
 title: AI4BINANCE Core vNext Governance Framework
 document_type: FRAMEWORK
-version: 4.1.0
+version: 4.1.1
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -96,7 +96,7 @@ continuous_profit_claim = prohibited
 Authority pyramid:
 
 ```text
-Human Owner / Board
+GovernanceOwner (sole independent human authority)
   -> Governance Office
   -> Policy-as-Code + Approved Operating Envelope
   -> Governance Registry Family
@@ -192,6 +192,26 @@ Canonical governance-pyramid layers:
 - `RUNTIME/ GROUPS MUTABLE, GENERATED, REPRODUCIBLE, AND EXECUTION/RUN-PRODUCED OUTPUTS`
 - `IF DELETING A FILE WOULD MAKE THE REPOSITORY UNDEFINED, IT DOES NOT BELONG UNDER RUNTIME/`
 
+### 3.0.1 Permanent Sole-Owner Authority
+
+Huseyin Cicek, acting as GovernanceOwner, is the sole independent human decision
+authority within AI4BINANCE. Project bodies, roles and agents operate within the
+authority delegated by the GovernanceOwner.
+
+The permanent policy takes effect only after the accepted initial adoption and
+the separately verified initial activation under section 3.1.0. Once active it
+has no automatic expiration. Suspension, deactivation or replacement requires
+an explicit GovernanceOwner decision bound to the exact governed change.
+Individual decisions retain their own scope, expiry and revocation checks.
+
+If operational state diverges from the last accepted active policy, recover
+only the exact verified policy and supporting records under an authorized
+recovery procedure. Check for a later valid deactivation or revocation first.
+Unverified authority or evidence blocks consequential operations.
+
+Mandatory external constraints, deterministic technical and policy gates,
+risk and validation vetoes, and high-assurance C4 controls remain binding.
+
 ### 3.1 Constitutional Change Control
 
 Code operates inside the constitutional boundary. Code must not move the system
@@ -280,6 +300,7 @@ time-bound and revocable scope, and genuine custody evidence are required.
 The initial contract must bind individually reviewed protected bytes, passing
 technical and policy controls, completed inactive installation, and separately
 bound initial activation. It cannot be created by a candidate test result.
+The adoption includes the normative Core and adapter changes. Required components already present may be retained only when their raw bytes match the exact Git baseline approved by the owner. The actual candidate change set must still match its own reviewed output inventory.
 The genuine owner-issued founding directive replaces the project-authored
 founding procedure only for the reviewed V6 local research/paper transition.
 It admits the corresponding InitialOwnerAmendment/v1 implementation contract
@@ -1293,6 +1314,25 @@ CONFLICTED
 
 Evidence Completeness is a separate gate. Missing evidence remains `UNKNOWN` and
 is not predicted.
+
+### 13.1 Runtime Data and Permanent Governance Records
+
+The runtime directory is reserved for operational input and output data.
+Authoritative governance decisions, owner approvals, revocation records, policy
+adoption and activation receipts, and the original evidence required to verify
+them must reside in protected durable storage outside that directory.
+
+Record the original bytes, SHA-256, provenance, access classification and
+required retention. Maintain a verified backup and prove restoration before
+accepting a migration. Update the canonical consumers and verify that removal
+of the operational copy cannot disable decision verification. Publish private
+records only through explicitly authorized channels.
+
+Do not delete existing authority records while any canonical consumer still
+requires their original paths or while their durable copies and dependencies
+remain unverified. Recover missing historical records from verified originals
+or backups. When originals cannot be verified, preserve the gap and require a
+new prospective decision where applicable.
 
 ## 14. Entity Rules
 

@@ -49,6 +49,19 @@ def _check_predecessor(
     return context
 
 
+def _check_procedure_transition(root: Path, subject: dict[str, Any]) -> None:
+    """Bind changed procedure files to the reviewed installation bytes."""
+    authority._update_procedure(root, subject, current=False)
+    candidate_hashes = {item["path"]: item["sha256"] for item in subject["documents"]}
+    for pin in subject["procedure"]:
+        path = pin["path"]
+        if path in candidate_hashes:
+            if pin["sha256"] != candidate_hashes[path]:
+                raise ValueError("DOCUMENT_UPDATE_PROCEDURE_BINDING")
+        elif review._digest(review._repository_bytes(root, path)) != pin["sha256"]:
+            raise ValueError("DOCUMENT_UPDATE_CURRENT_PROCEDURE_DRIFT")
+
+
 def verify_application_evidence(
     root: Path, grant_path: str, revocations_path: str, now: datetime
 ) -> tuple[str, list[str]]:
@@ -91,7 +104,7 @@ def verify_application_evidence(
         root, "merge-base", "--is-ancestor", subject["baseline_commit"], "HEAD"
     )
     authority._update_registration(root, manifest, subject, current=False)
-    authority._update_procedure(root, subject, current=True)
+    _check_procedure_transition(root, subject)
     documents = subject["documents"]
     for document in documents:
         if review._repository_bytes(root, document["path"]) != review._bound_bytes(

@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-REG-001
 title: AI4BINANCE Compliance Matrix
 document_type: REGISTRY
-version: 2.10.23
+version: 2.10.24
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -465,6 +465,7 @@ or closure of failed evidence. Core risk and validation vetoes remain binding;
 | `src/ai4binance/governance/audit_checkpoint.py` | `docs/governance/framework_trust_assurance_governance_plane.md` | `tests/test_lowest_coverage_persistence_and_governance.py` | Bind a local audit-chain checkpoint to retention and optional external anchor evidence; local evidence grants no execution authority. |
 | `src/ai4binance/governance/document_lock_review.py` | `docs/governance/policy_manifest_governance.md` | `tests/test_document_lock_review.py` | Validate pinned document-review scope, raw bytes, time, custody references and revocation; validation does not authenticate a human or authorize application. |
 | `src/ai4binance/governance/document_metadata.py` | `docs/standards/standard_governed_knowledge_metadata.md` | `tests/test_document_lock_review.py` | Share the scalar frontmatter reader between document review and repository validation, preserving missing and invalid input boundaries. |
+| `src/ai4binance/governance/sole_owner.py` | `docs/governance/framework_core_vnext_governance.md`, sections 3.0.1 and 3.1.0 | `tests/test_sole_owner_governance.py` | Verify the reviewed initial adoption against its exact Git baseline and output inventory. Required components outside the reviewed changes must match the approved baseline bytes. Require separate activation evidence before recognizing permanent sole-owner authority. |
 | `src/ai4binance/infrastructure/filesystem/opportunity_artifact_loader.py` | `docs/architecture/framework_architecture_overview.md` | `tests/test_opportunity_artifact_loader.py` | Decode optional local JSON mappings; absent, malformed or non-mapping artifacts remain unavailable to consumers. |
 | `src/ai4binance/intelligence/event_context.py` | `docs/governance/framework_core_vnext_governance.md` | `tests/test_trading_context_packages.py` | Bind bounded news and sentiment observations to decision-time context as advisory evidence. |
 | `src/ai4binance/intelligence/patterns.py` | `docs/governance/framework_core_vnext_governance.md` | `tests/test_trading_intelligence.py` | Normalize existing deterministic pattern hypotheses with recorded method lineage; hypotheses do not authorize a trade. |

@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-INS-001
 title: AI4BINANCE Core Custom Instructions
 document_type: INSTRUCTION
-version: 2.0.5
+version: 2.0.6
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -124,7 +124,11 @@ Docs are authority.
 Validator is enforcement.
 Quality gate is evidence.
 Human governance is consequential authority.
-Runtime is not source-of-truth.
+Runtime contains operational input and output data.
+Authoritative governance decisions, approvals and activation records use
+protected durable storage under Core section 13.1.
+Follow the permanent GovernanceOwner policy only after verified activation
+under the Core Constitution.
 LLM is not authority.
 Scores cannot hide blockers.
 LIVE remains blocked.

@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-OEK-101
 title: AI4BINANCE Organization Foundation and Operating Model Policy
 document_type: POLICY
-version: 1.0.1
+version: 1.0.2
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -129,3 +129,7 @@ Observing its own status, analyzing errors with evidence, experimenting with new
 
 
 <a id="bolum-05"></a>
+
+## Sole-owner operating boundary
+
+Core section 3.0.1 governs the authority of the GovernanceOwner after verified activation. Operational roles exercise delegated duties and preserve deterministic vetoes. The inactive adoption grants no new authority to any role or agent.

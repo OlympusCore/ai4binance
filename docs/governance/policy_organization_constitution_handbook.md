@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-OEK-003
 title: AI4BINANCE Organization Constitution and Handbook
 document_type: POLICY
-version: 3.0.0
+version: 3.0.1
 status: ACTIVE
 owner: Enterprise Knowledge Governance
 authority_level: NORMATIVE
@@ -72,4 +72,6 @@ Live and research boundaries remain explicit: `NO_TRADE`, `RESEARCH_ONLY`, and
 - OEK content does not bypass risk, compliance, validation, security, or human-governed promotion.
 - Live eligibility remains `LIVE_ORDER_BLOCKED`.
 
+## Sole-owner adoption and activation references
 
+The governing route is Core sections 3.0.1 and 3.1.0. The accepted inactive adoption and separately accepted activation are distinct records. Core section 13.1 defines durable custody for those records.

@@ -829,6 +829,53 @@ def test_application_preflight_checks_exact_bytes_and_offset_aware_window(
     assert {path: (root / path).read_bytes() for path in paths} == originals
 
 
+def test_application_preflight_requires_final_pin_for_a_reviewed_procedure_update(
+    installed: tuple[Path, dict[str, Any], dict[str, bytes]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root, predecessor, _ = installed
+    target = "AGENTS.md"
+    monkeypatch.setattr(
+        authority,
+        "UPDATE_PROCEDURE_PATHS",
+        (*authority.UPDATE_PROCEDURE_PATHS[:-1], target),
+    )
+    paths = (target, MANIFEST, authority.CONTEXT_PATH)
+    originals = {path: (root / path).read_bytes() for path in paths}
+    candidate = update(root, predecessor, number=1)
+    grant = review._object(root / candidate["grant"]["path"])
+    subject = grant["review_subject"]
+    application_time = NOW + timedelta(hours=2, minutes=30)
+    inputs = (candidate["grant"]["path"], candidate["revocations"]["path"])
+    for path, content in originals.items():
+        (root / path).write_bytes(content)
+
+    with pytest.raises(ValueError, match="DOCUMENT_UPDATE_PROCEDURE_BINDING"):
+        preflight.verify_application_evidence(root, *inputs, application_time)
+
+    replacement = subject["documents"][0]["payload"]
+    for pin in subject["procedure"]:
+        if pin["path"] == target:
+            pin.update(source=replacement, sha256=replacement["sha256"])
+    rebind_update(root, candidate, grant)
+    for path, content in originals.items():
+        (root / path).write_bytes(content)
+
+    assert preflight.verify_application_evidence(root, *inputs, application_time) == (
+        candidate["subject_sha256"],
+        list(paths),
+    )
+    assert {path: (root / path).read_bytes() for path in paths} == originals
+    with pytest.raises(ValueError, match="DOCUMENT_UPDATE_CURRENT_PROCEDURE_DRIFT"):
+        authority._update_procedure(root, subject, current=True)
+    (root / target).write_bytes(review._bound_bytes(root, replacement))
+    (root / MANIFEST).write_bytes(
+        review._bound_bytes(root, candidate["final_manifest"])
+    )
+    save(root, authority.CONTEXT_PATH, candidate)
+    assert consume(root)[2] is None
+
+
 def test_application_preflight_reports_write_denial_without_a_receipt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

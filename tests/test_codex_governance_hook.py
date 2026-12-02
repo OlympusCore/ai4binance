@@ -361,7 +361,7 @@ def test_startup_context_includes_verified_authority_and_manual_fallback(
     hook: ModuleType,
 ) -> None:
     context = hook._startup_context(ROOT)
-    assert "Human Owner / Board" in context
+    assert "GovernanceOwner (sole independent human authority)" in context
     assert "L0_EXTERNAL_MANDATORY_CONSTRAINTS" in context
     assert "L10_ARCHIVE_STRUCTURAL_PLACEHOLDERS" in context
     assert "TECHNICAL_TRUTH" in context

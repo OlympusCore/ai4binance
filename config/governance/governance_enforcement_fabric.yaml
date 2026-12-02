@@ -145,9 +145,9 @@ repository_git:
   rule_id: AI4B-GOV-GIT-001
   core_ref: docs/governance/framework_core_vnext_governance.md
   core_section: '3.2'
-  core_sha256: f51cc1b7c5bb771937be4b7982d87082c140fc12f06b64dc63bafbb471c15065
+  core_sha256: 664209a8c025612f9f4350a95be5776658cb122c7ccf921ef7752ee784fda532
   policy_ref: docs/governance/policy_manifest_governance.md
-  policy_sha256: b4b4d961e4c9157193872650323bdbf00d7dc1ed0a6043042b9a506365242aaa
+  policy_sha256: 7f84d10ca9a8d6e3d7a080ec3ba643ca957d4b6bd464dd8aeda9b71c8e39ee8b
   canonical_root: C:/vscode-projects/ai4binance
   canonical_remote_url: https://github.com/OlympusCore/ai4binance.git
   projection_role: "ENFORCEMENT_PROJECTION"

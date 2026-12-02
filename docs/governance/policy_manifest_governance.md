@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-POL-MANIFEST-001
 title: AI4BINANCE Manifest Governance Policy
 document_type: POLICY
-version: 1.0.7
+version: 1.0.8
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -451,3 +451,7 @@ Drafts and test fixtures never activate recognition. A separately completed exac
 protected update and genuine normative decision must precede final C3 acceptance;
 fresh FULL evidence and all independent Git/deployment controls remain required.
 No general single-owner model or future exception is established.
+
+## Permanent governance record placement
+
+Apply Core section 13.1 to new authoritative records and acceptance dependencies. Verify original bytes and durable references before each consumer cutover. Preserve the immutable predecessor records while any consumer still uses their original paths.

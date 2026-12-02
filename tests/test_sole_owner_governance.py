@@ -748,6 +748,33 @@ def _test_only_initial_amendment(
     return reference(path)
 
 
+def test_initial_adoption_reuses_only_baseline_identical_components(
+    tmp_path: Path,
+) -> None:
+    from ai4binance.governance import sole_owner
+
+    activation = _real_git_adoption(tmp_path, founding=True, installed_schema=True)
+    files = cast("dict[str, str]", activation["candidate_files"])
+    assert SCHEMA_PATH not in files
+    sole_owner._verify_adoption(tmp_path, activation, datetime.now(UTC))
+
+    reference = cast("dict[str, str]", activation["initial_amendment"])
+    amendment = json.loads((tmp_path / reference["path"]).read_bytes())
+    schema = tmp_path / SCHEMA_PATH
+    schema.write_bytes(schema.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="SOLE_OWNER_INITIAL_BASELINE_COMPONENT_DRIFT"):
+        sole_owner.verify_initial_owner_amendment(
+            tmp_path,
+            reference,
+            base=amendment["baseline_commit"],
+            subject_id=amendment["subject_sha256"],
+            patch_sha256=amendment["patch_sha256"],
+            candidate_files=files,
+            phase="ADOPTION",
+            now=datetime.now(UTC),
+        )
+
+
 @pytest.mark.parametrize(
     "mutation",
     [
@@ -1050,7 +1077,11 @@ def test_initial_owner_canonical_approval_consumer(
 
 
 def _real_git_adoption(
-    root: Path, *, founding: bool = False, operative: bool = True
+    root: Path,
+    *,
+    founding: bool = False,
+    operative: bool = True,
+    installed_schema: bool = False,
 ) -> dict[str, object]:
     """Real isolated Git facts, but TEST_ONLY approvals and technical evidence."""
     from ai4binance.governance import gate as gate_module
@@ -1064,11 +1095,17 @@ def _real_git_adoption(
     (root / ".gitignore").write_text("runtime/\n", encoding="utf-8")
     if founding:
         _test_only_preceding_founding_rule(root, operative=operative)
+    if installed_schema:
+        schema = root / SCHEMA_PATH
+        schema.parent.mkdir(parents=True, exist_ok=True)
+        schema.write_bytes(_candidate_path(SCHEMA_PATH).read_bytes())
     git(root, "add", ".")
     git(root, "commit", "-m", "TEST_ONLY predecessor")
     base = git(root, "rev-parse", "HEAD")
     contents = {}
     for relative in sorted(MODEL_CONTROL_PATHS):
+        if installed_schema and relative == SCHEMA_PATH:
+            continue
         target = root / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         data = (

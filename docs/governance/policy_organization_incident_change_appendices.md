@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-OEK-106
 title: AI4BINANCE Organization Incident Change and Appendices Policy
 document_type: POLICY
-version: 1.0.1
+version: 1.0.2
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -269,3 +269,7 @@ This document is recognized as an outstanding internal standard for the governan
 > [!IMPORTANT]
 > **LIVE CONDITION**
 > This draft does not create production authorization without YKB approval and a defined effective date. The current security rule remains in effect: files are not modified without explicit approval, programs are not installed, files are not deleted, administrator privileges are not used, and real financial transactions are not performed without authorization.
+
+## Recovery of sole-owner governance state
+
+Preserve the last accepted state and verify its original authority records, revocations and authorized changes before restoration. An inactive initial installation cannot be recovered as active. Apply the outage fallback in Core section 3.0.1 when verification fails.

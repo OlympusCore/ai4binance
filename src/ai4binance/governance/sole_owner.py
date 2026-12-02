@@ -39,6 +39,9 @@ MODEL_CONTROL_PATHS = frozenset(
 _REQUIRED_ADOPTION_PATHS = MODEL_CONTROL_PATHS
 _ROLES = frozenset({"GovernanceOwner", "ConstitutionOwner"})
 CORE_PATH = "docs/governance/framework_core_vnext_governance.md"
+_NORMATIVE_ADOPTION_PATHS = frozenset(
+    {CORE_PATH, "docs/governance/instruction_core_custom_instructions.md"}
+)
 INITIAL_AMENDMENT_PATH = (
     "runtime/artifacts/governance/sole-owner/initial-amendment-context.json"
 )
@@ -62,11 +65,17 @@ INITIAL_ADOPTION_PATHS = (
         "docs/compliance/registry_compliance_matrix.md",
         "config/governance/governed_document_lock_manifest.json",
         "scripts/prepare_c3_human_governance_closure_request.py",
+        "src/ai4binance/ops/document_lock_preflight.py",
+        "tests/test_document_lock_update_lifecycle.py",
         "tests/test_sole_owner_governance.py",
         "config/governance/governance_enforcement_fabric.yaml",
         "docs/architecture/framework_architecture_overview.md",
         "docs/contracts/interface_contract_cli_command.md",
         "tests/test_artifact_hygiene_scripts.py",
+        "src/ai4binance/enterprise/oek_compliance.py",
+        "tests/test_codex_governance_hook.py",
+        "tests/test_docs_hygiene.py",
+        "tests/test_enterprise_quality_audit.py",
     }
 )
 INITIAL_DECISION_FIELDS = (
@@ -192,7 +201,7 @@ def verify_initial_owner_amendment(
     if expires - issued > timedelta(hours=24) or value["revoked_at_utc"] is not None:
         raise ValueError("SOLE_OWNER_INITIAL_AMENDMENT_REVOKED_OR_UNBOUNDED")
     _verify_initial_source(root, value, subject_id, now, issued)
-    _verify_initial_scope(root, value, candidate_files, phase)
+    _verify_initial_scope(root, value, candidate_files, phase, accepted=accepted)
     _verify_initial_outputs(root, candidate_files, accepted)
     _verify_initial_protected_review(root, value, governing, phase, accepted)
     return InitialOwnerAmendment(
@@ -270,17 +279,30 @@ def _verify_initial_scope(
     value: dict[str, Any],
     candidate_files: dict[str, str],
     phase: str,
+    *,
+    accepted: str | None,
 ) -> None:
     from ai4binance.governance import document_lock_review as review
 
     base = str(value["baseline_commit"])
     if phase == "ADOPTION":
         if (
-            not _REQUIRED_ADOPTION_PATHS
+            not _NORMATIVE_ADOPTION_PATHS
             <= candidate_files.keys()
             <= INITIAL_ADOPTION_PATHS
         ):
             raise ValueError("SOLE_OWNER_INITIAL_ADOPTION_SCOPE_INELIGIBLE")
+        # The owner decision binds the Git baseline. Required components outside
+        # the reviewed delta must retain those exact bytes at the adopted state.
+        for path in sorted(_REQUIRED_ADOPTION_PATHS - candidate_files.keys()):
+            baseline_bytes = _git(root, "show", f"{base}:{path}")
+            adopted_bytes = (
+                _git(root, "show", f"{accepted}:{path}")
+                if accepted is not None
+                else review._repository_bytes(root, path)
+            )
+            if adopted_bytes != baseline_bytes:
+                raise ValueError("SOLE_OWNER_INITIAL_BASELINE_COMPONENT_DRIFT")
     elif phase == "ACTIVATION":
         if set(candidate_files) != {POLICY_PATH}:
             raise ValueError("SOLE_OWNER_INITIAL_ACTIVATION_SCOPE_INELIGIBLE")
@@ -518,7 +540,12 @@ def _verify_adoption_files(
         .splitlines()
     )
     files = cast("dict[str, str]", activation["candidate_files"])
-    if changed != set(files) or not _REQUIRED_ADOPTION_PATHS.issubset(changed):
+    required = (
+        _NORMATIVE_ADOPTION_PATHS
+        if isinstance(activation.get("initial_amendment"), dict)
+        else _REQUIRED_ADOPTION_PATHS
+    )
+    if changed != set(files) or not required.issubset(changed):
         raise ValueError("SOLE_OWNER_ADOPTION_SCOPE_DRIFT")
     for path, expected in files.items():
         if path.startswith("/") or ".." in Path(path).parts or "\\" in path:

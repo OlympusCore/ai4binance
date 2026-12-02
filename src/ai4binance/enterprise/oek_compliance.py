@@ -23,7 +23,7 @@ _OEK_DOC_PATH = Path("docs") / "governance/policy_organization_constitution_hand
 _EXPECTED_FRONTMATTER = {
     "canonical_path": "docs/governance/policy_organization_constitution_handbook.md",
     "document_code": "AI4B-OEK-003",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "source_of_truth_scope": "family_index",
 }
 _REQUIRED_CONSTITUTION_TERMS = (
