@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-PRV-CODEX-001
 title: AI4Binance Codex Provider Instructions
 document_type: PROVIDER_ADAPTER
-version: 2.0.3
+version: 2.0.5
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: PROVIDER_ADAPTER
@@ -105,6 +105,8 @@ controls to make a result pass.
 Codex completion follows `docs/governance/framework_core_vnext_governance.md` section 3.2.
 The existing Stop hook consumes
 `ai4binance.ops.quality_gate.repository_completion`; independent controls remain binding.
+
+Follow Core section 3.1.4. Codex prompt approval reuse is unavailable.
 
 ## 7. Conflict and safe state
 

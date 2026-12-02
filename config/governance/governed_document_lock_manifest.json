@@ -2298,13 +2298,13 @@
       "authority_scope": "core_constitution",
       "canonical_path": "docs/governance/framework_core_vnext_governance.md",
       "document_status": "ACTIVE",
-      "expected_hash": "664209a8c025612f9f4350a95be5776658cb122c7ccf921ef7752ee784fda532",
+      "expected_hash": "4495d45a2d16280942bfb29d3c82d7faba82e1a603f30da73f578b3e5ae91b3f",
       "lock_state": "LOCKED",
       "path": "docs/governance/framework_core_vnext_governance.md",
-      "sha256": "664209a8c025612f9f4350a95be5776658cb122c7ccf921ef7752ee784fda532",
+      "sha256": "4495d45a2d16280942bfb29d3c82d7faba82e1a603f30da73f578b3e5ae91b3f",
       "source_of_truth": true,
       "supersedes": [],
-      "version": "4.1.1"
+      "version": "4.1.2"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -2434,13 +2434,13 @@
       "authority_scope": "manifest_governance",
       "canonical_path": "docs/governance/policy_manifest_governance.md",
       "document_status": "ACTIVE",
-      "expected_hash": "7f84d10ca9a8d6e3d7a080ec3ba643ca957d4b6bd464dd8aeda9b71c8e39ee8b",
+      "expected_hash": "1a38d0957481cca3917ac236c18349c2bf72a74ca4fa0c95110a7a01121398d5",
       "lock_state": "LOCKED",
       "path": "docs/governance/policy_manifest_governance.md",
-      "sha256": "7f84d10ca9a8d6e3d7a080ec3ba643ca957d4b6bd464dd8aeda9b71c8e39ee8b",
+      "sha256": "1a38d0957481cca3917ac236c18349c2bf72a74ca4fa0c95110a7a01121398d5",
       "source_of_truth": true,
       "supersedes": [],
-      "version": "1.0.8"
+      "version": "1.0.9"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -2689,13 +2689,13 @@
       "authority_scope": "codex_provider_adapter",
       "canonical_path": "docs/providers/instruction_codex_provider.md",
       "document_status": "ACTIVE",
-      "expected_hash": "396885d2ad8cc5ada4ea2ef7a89347dea99187c85b780f008f1ae80e3cd5f1e7",
+      "expected_hash": "69fece6e6138842b80cea6d5b58a7055b11423226a0ec2863bdaff2fef48ccb4",
       "lock_state": "LOCKED",
       "path": "docs/providers/instruction_codex_provider.md",
-      "sha256": "396885d2ad8cc5ada4ea2ef7a89347dea99187c85b780f008f1ae80e3cd5f1e7",
+      "sha256": "69fece6e6138842b80cea6d5b58a7055b11423226a0ec2863bdaff2fef48ccb4",
       "source_of_truth": false,
       "supersedes": [],
-      "version": "2.0.3"
+      "version": "2.0.5"
     },
     {
       "allowed_change_process": "WRITTEN_OWNER_APPROVAL_REQUIRED",
@@ -3613,12 +3613,12 @@
   "prospective_lock_grant": {
     "contract_version": "DocumentLockRegistration/v3",
     "grant": {
-      "path": "runtime/artifacts/governance/document-lock/sole-owner-compliance-2.10.24-20261202T005858072754Z/application/owner-application-grant.json",
-      "sha256": "756ba6e112cd53c4565bd01a09acd5ef54b55205df6a4e32c9cc63ed94b62f31"
+      "path": "runtime/artifacts/governance/document-lock/codex-owner-reference-2.0.5/application/owner-application-grant.json",
+      "sha256": "db18cecaef041fddf1c9e45609fd88d1ba911278792635cef132d0efa59977a4"
     },
     "predecessor": {
-      "path": "runtime/artifacts/governance/document-lock/sole-owner-compliance-2.10.24-20261202T005858072754Z/predecessor-context.json",
-      "sha256": "c3365bb7984db496de81cee3f3d4afffe52d24161c18d58ea18d2b24bf96360d"
+      "path": "runtime/artifacts/governance/document-lock/codex-owner-reference-2.0.5/predecessor-context.json",
+      "sha256": "1988aa651fbdb3ebfa03bf0c3e602193f49a4635badfcca4ef5920c03b036da1"
     }
   },
   "schema_version": "1.0.0",

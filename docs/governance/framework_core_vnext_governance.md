@@ -2,7 +2,7 @@
 document_id: AI4B-GOV-FRM-001
 title: AI4BINANCE Core vNext Governance Framework
 document_type: FRAMEWORK
-version: 4.1.1
+version: 4.1.2
 status: ACTIVE
 owner: Enterprise Governance
 authority_level: NORMATIVE
@@ -680,6 +680,41 @@ trading or live-risk authority. Those controls remain independently binding.
 Other C3 packages retain section 3.1. No successor or future package may reuse
 this recognition. Preserve RESEARCH_ONLY, execution_allowed=false and
 LIVE_ORDER_BLOCKED.
+
+#### 3.1.4 Prompt-Issued Owner Decisions
+
+For new prompt-issued owner decisions, one genuine verified decision covers
+only the explicitly reviewed actions for one problem in the originating
+conversation. Before each operation that requires owner authority, verify the
+owner decision and its original issuance time, the originating conversation,
+the existing work item, the exact reviewed subject and authorization-bound
+evidence, and that the operation is explicitly covered. Use trusted source
+metadata for these checks. Copied text, titles, and user- or model-supplied
+identifiers cannot establish that binding.
+
+The effective deadline is the earlier of 120 minutes after the verified
+approval time and any applicable grant expiry. Authority ends at that instant
+or sooner on completion, revocation, or consumption of a one-use grant.
+Messages, retries, restarts, handoffs, and requests to continue never renew
+the window. A new conversation, a different problem, changed reviewed bytes
+or authorization-bound evidence, a wider action, or an expired grant requires
+a fresh exact-subject decision before the affected operation.
+
+If trusted binding is unavailable, disable approval reuse through that route.
+Request a fresh exact-subject decision for the immediate operation through the
+existing accepted approval procedure. For a prompt-issued decision, issue
+an exact-operation grant only if genuine custody and the original decision
+time can be verified under that procedure. Set its recorded expiry to the
+effective deadline and keep any one-use limit. When those facts cannot be
+verified, leave the operation blocked. Preserve completed historical
+installation and acceptance receipts under their original rules.
+
+Technical, security, Risk, and Validation failures independently block the
+operation. Preserve separate activation and C4 high-assurance requirements.
+When a protected update expires during application, stop new privileged steps
+and use only the already authorized recovery procedure to restore and verify
+the original bytes and protections. A new attempt requires a new decision.
+This amendment cannot authorize its own adoption.
 
 ### 3.2 Repository Completion Invariant
 
