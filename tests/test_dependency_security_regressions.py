@@ -13,7 +13,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize(
     ("package", "extra", "minimum", "maximum"),
-    [("mako", "research", (1, 4, 3), 2), ("multidict", "voice", (6, 9, 1), 7)],
+    [
+        ("aiohttp", "voice", (3, 14, 5), 4),
+        ("mako", "research", (1, 4, 3), 2),
+        ("mcp", "mcp", (1, 30, 0), 2),
+        ("multidict", "voice", (6, 9, 1), 7),
+    ],
 )
 def test_dependency_security_floors(
     package: str, extra: str, minimum: tuple[int, ...], maximum: int
