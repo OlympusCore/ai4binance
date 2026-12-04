@@ -238,17 +238,15 @@ def build_closure_request(
 
         if change_class != "C3_GOVERNED" or required_approval_count != 1:
             raise ValueError("sole-owner closure request requires one C3 approval")
-        required_roles = (
-            "ConstitutionOwner"
-            if any(path.startswith("docs/governance/") for path in changed_paths)
-            else "GovernanceOwner",
-        )
         baseline = _optional_text(change_set, "review_base_commit") or _get_text(
             change_set, "git_commit"
         )
         selected_owner = load_sole_owner_policy(repository_root, policy_commit=baseline)
         if selected_owner is None:
             raise ValueError("sole-owner predecessor policy is inactive")
+        owner_paths = tuple(changed_paths)
+        selected_owner.check_scope(owner_paths, change_class)
+        required_roles = (selected_owner.required_role(owner_paths),)
     rollback_plan = [
         (
             "Revert only the reviewed change-set paths and regenerate the "
@@ -308,11 +306,14 @@ def build_closure_request(
             }
         )
         if selected_owner is not None:
-            template_records[-1]["approval_id"] = "<set-by-owner>"
-            template_records[-1]["approved_at_utc"] = "<set-by-owner-utc>"
-            template_records[-1]["expires_at_utc"] = "<required-owner-expiry-utc>"
-            template_records[-1]["approver_id"] = selected_owner.owner_principal_id
-            template_records[-1]["principal_id"] = selected_owner.owner_principal_id
+            template_records[-1]["approval_id"] = "<set-by-authorized-role-holder>"
+            template_records[-1]["approved_at_utc"] = (
+                "<actual-decision-recorded-at-utc>"
+            )
+            template_records[-1]["expires_at_utc"] = "<required-approval-expiry-utc>"
+            principal = selected_owner.principal_for_role(role)
+            template_records[-1]["approver_id"] = principal
+            template_records[-1]["principal_id"] = principal
             template_records[-1]["sole_owner_confirmation"] = {
                 "owner_person_id": selected_owner.owner_person_id,
                 "owner_principal_id": selected_owner.owner_principal_id,
@@ -371,7 +372,7 @@ def build_closure_request(
         "live_eligibility_status": "LIVE_ORDER_BLOCKED",
         "instructions": [
             (
-                "The authorized human owner must create the final approval "
+                "The authorized human role holder must create the final approval "
                 "record out of band; this template is not an approval."
                 if selected_owner is not None
                 else "Independent human approvers must create the final approval "
@@ -379,7 +380,7 @@ def build_closure_request(
             ),
             "Each approval must use a unique approver_id and unique principal_id.",
             (
-                "After the owner's explicit approval, save the final artifact to "
+                "After the authorized role holder's approval, save the artifact to "
                 f"{CANONICAL_APPROVAL_TARGET}."
                 if selected_owner is not None
                 else "After independent approval, save the final artifact to "
@@ -387,7 +388,7 @@ def build_closure_request(
             ),
             (
                 "Re-run scripts/quality.ps1 with -ApprovalRecordPath pointing "
-                "to the owner-issued approval artifact."
+                "to the authorized role holder's approval artifact."
                 if selected_owner is not None
                 else "Re-run scripts/quality.ps1 with -ApprovalRecordPath pointing "
                 "to the independently prepared approval artifact."
@@ -396,9 +397,9 @@ def build_closure_request(
         "approval_checklist": (
             [
                 *APPROVAL_CHECKLIST[:3],
-                "Record that one owner decides without independent human review.",
-                "Save the owner-issued approval artifact to the canonical target.",
-                "Re-run scripts/quality.ps1 with the owner-issued approval artifact.",
+                "Record one authorized decision without independent human review.",
+                "Save the approval artifact to the canonical target.",
+                "Re-run scripts/quality.ps1 with that approval artifact.",
             ]
             if selected_owner is not None
             else list(APPROVAL_CHECKLIST)

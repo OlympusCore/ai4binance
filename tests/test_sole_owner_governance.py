@@ -32,6 +32,8 @@ from ai4binance.governance.gate import (
     load_repository_validator_evidence,
 )
 from ai4binance.governance.sole_owner import (
+    CONSTITUTION_OWNER_CLAUSE,
+    CORE_PATH,
     MODEL_CONTROL_PATHS,
     POLICY_PATH,
     SCHEMA_PATH,
@@ -286,6 +288,27 @@ def test_accepted_policy_allows_later_model_maintenance(
     assert report.approval_verification.status is ApprovalVerificationStatus.PASS
     assert report.approval_verification.required_approval_count == 1
     assert report.approval_verification.approval_profile == "SOLE_HUMAN_OWNER"
+
+
+def test_governed_documents_require_the_registered_governance_owner(
+    root: Path, policy: SoleOwnerPolicy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    selected = replace(policy, roles=frozenset({"GovernanceOwner"}))
+    monkeypatch.setattr(
+        "ai4binance.governance.gate.load_sole_owner_policy",
+        lambda _root, policy_commit=None: selected,
+    )
+    path = "docs/governance/framework_core_vnext_governance.md"
+    legacy_record = _record(root, selected, path=path)
+    owner_record = replace(legacy_record, approver_role="GovernanceOwner")
+    accepted = _report(root, (owner_record,), path=path).approval_verification
+    denied = _report(root, (legacy_record,), path=path).approval_verification
+    assert accepted is not None
+    assert accepted.status is ApprovalVerificationStatus.PASS
+    assert accepted.required_approval_count == 1
+    assert denied is not None
+    assert denied.status is ApprovalVerificationStatus.RUNNING_WITH_BLOCKERS
+    assert "SOLE_OWNER_REQUIRED_ROLE_MISSING" in denied.blockers
 
 
 def test_unaccepted_successor_cannot_change_approval_count(
@@ -952,7 +975,7 @@ def test_initial_owner_decision_cannot_be_reused_for_a_new_baseline(
             base=str(activation["adoption_commit"]),
             subject_id=str(activation["adoption_subject_id"]),
             patch_sha256=str(activation["adoption_patch_sha256"]),
-            candidate_files=cast("dict[str,str]", activation["candidate_files"]),
+            changed_paths=tuple(cast("dict[str, str]", activation["candidate_files"])),
             now=datetime.now(UTC),
         )
 
@@ -993,14 +1016,28 @@ def test_initial_owner_activation_with_real_git(tmp_path: Path, mutation: str) -
             load_sole_owner_policy(tmp_path)
 
 
-@pytest.mark.parametrize("quality_pass", [True, False])
+@pytest.mark.parametrize(
+    ("quality_pass", "durable"), [(True, False), (False, False), (True, True)]
+)
 def test_initial_owner_canonical_approval_consumer(
-    tmp_path: Path, quality_pass: bool
+    tmp_path: Path, quality_pass: bool, durable: bool
 ) -> None:
     """Actual gate wiring with real Git, schema and TEST_ONLY human evidence."""
     from ai4binance.governance import gate as gate_module
     from ai4binance.governance import sole_owner
 
+    fixture = tmp_path
+    tmp_path = fixture / "repository"
+    tmp_path.mkdir()
+    evidence_root = tmp_path
+    if durable:
+        evidence_root = fixture / "protected"
+        evidence_root.mkdir()
+        _write_json(
+            tmp_path,
+            sole_owner.EVIDENCE_STORE_CONFIG,
+            {"store_root": str(evidence_root)},
+        )
     activation = _real_git_adoption(tmp_path, founding=True)
     write_quality_evidence(tmp_path)
     changes = gate_module.resolve_committed_governance_change_set(
@@ -1027,10 +1064,19 @@ def test_initial_owner_canonical_approval_consumer(
             enforce_approval=True,
         )
 
-    context_path = tmp_path / sole_owner.INITIAL_AMENDMENT_PATH
+    context_path = evidence_root / sole_owner.INITIAL_AMENDMENT_PATH
     context_path.parent.mkdir(parents=True, exist_ok=True)
-    ref = cast("dict[str,str]", activation["initial_amendment"])
-    context_path.write_bytes((tmp_path / ref["path"]).read_bytes())
+
+    def write_context(reference: dict[str, str]) -> None:
+        if durable:
+            shutil.copytree(
+                tmp_path / "runtime/artifacts/governance",
+                evidence_root / "runtime/artifacts/governance",
+                dirs_exist_ok=True,
+            )
+        context_path.write_bytes((tmp_path / reference["path"]).read_bytes())
+
+    write_context(cast("dict[str, str]", activation["initial_amendment"]))
     source = report()
     assert source.subject_digest is not None
     assert source.deterministic_quality_gate is not None
@@ -1044,8 +1090,7 @@ def test_initial_owner_canonical_approval_consumer(
         adoption_authority_family_sha256=source.subject_digest.authority_family_sha256,
         adoption_lifecycle_sha256=_lifecycle_definition_sha256(),
     )
-    ref = _test_only_initial_amendment(tmp_path, activation)
-    context_path.write_bytes((tmp_path / ref["path"]).read_bytes())
+    write_context(_test_only_initial_amendment(tmp_path, activation))
     payload = json.loads(
         (tmp_path / str(activation["approval_records_ref"])).read_text()
     )
@@ -1082,6 +1127,7 @@ def _real_git_adoption(
     founding: bool = False,
     operative: bool = True,
     installed_schema: bool = False,
+    governance_owner_only: bool = False,
 ) -> dict[str, object]:
     """Real isolated Git facts, but TEST_ONLY approvals and technical evidence."""
     from ai4binance.governance import gate as gate_module
@@ -1092,7 +1138,7 @@ def _real_git_adoption(
     git(root, "config", "user.name", "TEST_ONLY")
     git(root, "config", "user.email", "test-only@example.invalid")
     git(root, "config", "core.autocrlf", "false")
-    (root / ".gitignore").write_text("runtime/\n", encoding="utf-8")
+    (root / ".gitignore").write_text("runtime/\nconfig/local/\n", encoding="utf-8")
     if founding:
         _test_only_preceding_founding_rule(root, operative=operative)
     if installed_schema:
@@ -1113,6 +1159,10 @@ def _real_git_adoption(
             if relative in (POLICY_PATH, SCHEMA_PATH) or founding
             else b"TEST_ONLY proposed content\n"
         )
+        if relative == POLICY_PATH and governance_owner_only:
+            policy = yaml.safe_load(data)
+            policy.update(schema_version=2, owner_roles=["GovernanceOwner"])
+            data = yaml.safe_dump(policy).encode()
         target.write_bytes(data)
         contents[relative] = _hash(data)
     if founding:
@@ -1316,20 +1366,31 @@ def test_initial_activation_receipt_time_must_follow_adoption(
 
 
 def _real_git_transition(
-    root: Path, phase: str, *, founding: bool = False
+    root: Path,
+    phase: str,
+    *,
+    founding: bool = False,
+    governance_owner_only: bool = False,
 ) -> tuple[dict[str, object], str]:
     """Real Git/schema/parser lineage with explicitly fabricated TEST_ONLY decisions."""
     from ai4binance.governance import gate as gate_module
     from tests.test_governance_gate import _git_for_committed_review as git
 
-    activation = _real_git_adoption(root, founding=founding)
+    activation = _real_git_adoption(
+        root, founding=founding, governance_owner_only=governance_owner_only
+    )
+    inactive = yaml.safe_load((root / POLICY_PATH).read_text())
     activation.update(
-        contract_version="SoleHumanOwnerActivation/v2",
+        contract_version=(
+            "SoleHumanOwnerActivation/v3"
+            if governance_owner_only
+            else "SoleHumanOwnerActivation/v2"
+        ),
         status="ACTIVE",
         repository_root=root.resolve().as_posix(),
         owner_person_id="Huseyin Cicek",
         owner_principal_id="TEST_ONLY_0",
-        owner_roles=["GovernanceOwner", "ConstitutionOwner"],
+        owner_roles=inactive["owner_roles"],
         ownership_duration="PERMANENT_UNTIL_REVOKED_OR_SUPERSEDED",
         adoption_accepted_at_utc=(
             datetime.now(UTC) if founding else datetime.now(UTC) - timedelta(minutes=2)
@@ -1340,11 +1401,17 @@ def _real_git_transition(
         promotion_status="RESEARCH_ONLY",
         live_eligibility_status="LIVE_ORDER_BLOCKED",
     )
-    for step in ["initial"] if phase == "initial" else ["initial", "successor"]:
+    steps = {
+        "initial": ["initial"],
+        "successor": ["initial", "successor"],
+        "delegation": ["initial", "constitution", "delegation"],
+        "revocation": ["initial", "constitution", "delegation", "revocation"],
+    }
+    for step in steps[phase]:
         base = git(root, "rev-parse", "HEAD")
         prior = (
             load_sole_owner_policy(root, policy_commit=base)
-            if step == "successor"
+            if step != "initial"
             else None
         )
         activation_ref = (
@@ -1356,6 +1423,7 @@ def _real_git_transition(
             owner_principal_id="TEST_ONLY_0",
             activation_record=activation_ref,
         )
+        _stage_constitution_transition(root, step, policy, activation)
         (root / POLICY_PATH).write_text(yaml.safe_dump(policy), encoding="utf-8")
         git(root, "add", ".")
         git(root, "commit", "-m", "TEST_ONLY " + step)
@@ -1411,6 +1479,8 @@ def _real_git_transition(
         roles = (
             ["GovernanceOwner", "ConstitutionOwner"]
             if step == "initial" and not founding
+            else ["ConstitutionOwner"]
+            if step in {"constitution", "delegation", "revocation"}
             else ["GovernanceOwner"]
         )
         records: list[dict[str, object]] = []
@@ -1450,7 +1520,9 @@ def _real_git_transition(
         receipt = {
             "base_commit": base,
             "accepted_commit": accepted,
-            "candidate_files": {POLICY_PATH: _hash((root / POLICY_PATH).read_bytes())},
+            "candidate_files": {
+                path: _hash((root / path).read_bytes()) for path in change.changed_paths
+            },
             "frozen_gate_ref": gate_ref,
             "frozen_gate_sha256": _write_json(root, gate_ref, frozen),
             "approval_records_ref": approval_ref,
@@ -1487,6 +1559,133 @@ def _real_git_transition(
         activation["policy_sha256"] = _hash((root / POLICY_PATH).read_bytes())
         _write_json(root, activation_ref, activation)
     return activation, activation_ref
+
+
+def _stage_constitution_transition(
+    root: Path, step: str, policy: dict[str, object], activation: dict[str, object]
+) -> None:
+    if step == "constitution":
+        policy.update(schema_version=3, governance_delegate=None)
+        with (root / CORE_PATH).open("a", encoding="utf-8") as core:
+            core.write(f"\n{CONSTITUTION_OWNER_CLAUSE}\n")
+        activation["contract_version"] = "SoleHumanOwnerActivation/v4"
+    elif step == "delegation":
+        policy["governance_delegate"] = {
+            "principal_id": "TEST_ONLY_DELEGATE",
+            "paths": [PATH],
+        }
+    elif step == "revocation":
+        policy["governance_delegate"] = None
+
+
+def test_accepted_constitution_owner_delegation_and_revocation(tmp_path: Path) -> None:
+    _real_git_transition(tmp_path, "revocation")
+    from tests.test_governance_gate import _git_for_committed_review as git
+
+    delegated = load_sole_owner_policy(
+        tmp_path, policy_commit=git(tmp_path, "rev-parse", "HEAD^")
+    )
+    restored = load_sole_owner_policy(
+        tmp_path, policy_commit=git(tmp_path, "rev-parse", "HEAD")
+    )
+    assert delegated is not None
+    assert restored is not None
+    assert delegated.principal_for_role("GovernanceOwner") == "TEST_ONLY_DELEGATE"
+    assert delegated.principal_for_role("ConstitutionOwner") == "TEST_ONLY_0"
+    assert delegated.required_role((PATH,)) == "GovernanceOwner"
+    assert delegated.required_role((PATH, POLICY_PATH)) == "ConstitutionOwner"
+    assert restored.principal_for_role("GovernanceOwner") == "TEST_ONLY_0"
+    assert restored.activation_sha256 != delegated.activation_sha256
+
+
+def test_delegate_cannot_claim_constitution_role_at_governance_gate(
+    root: Path, policy: SoleOwnerPolicy, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    delegated = replace(
+        policy,
+        constitution_owner_model=True,
+        governance_delegate_principal_id="TEST_ONLY_DELEGATE",
+        governance_delegate_paths=frozenset({PATH}),
+    )
+    monkeypatch.setattr(
+        "ai4binance.governance.gate.load_sole_owner_policy",
+        lambda _root, policy_commit=None: delegated,
+    )
+    record = _record(root, delegated)
+    delegate_record = replace(
+        record,
+        approver_id="TEST_ONLY_DELEGATE",
+        principal_id="TEST_ONLY_DELEGATE",
+    )
+    report = _report(root, (delegate_record,))
+    assert report.approval_verification is not None
+    assert report.approval_verification.status is ApprovalVerificationStatus.PASS
+    forged = replace(delegate_record, approver_role="ConstitutionOwner")
+    report = _report(root, (forged,))
+    assert report.approval_verification is not None
+    assert (
+        report.approval_verification.status
+        is ApprovalVerificationStatus.RUNNING_WITH_BLOCKERS
+    )
+    assert (
+        "SOLE_OWNER_PRINCIPAL_OR_ROLE_MISMATCH" in report.approval_verification.blockers
+    )
+    owner_record = replace(record, approver_role="ConstitutionOwner")
+    report = _report(root, (owner_record,))
+    assert report.approval_verification is not None
+    assert report.approval_verification.status is ApprovalVerificationStatus.PASS
+
+
+def test_governance_owner_only_uses_accepted_versioned_policy(tmp_path: Path) -> None:
+    from tests.test_governance_gate import _git_for_committed_review as git
+
+    _real_git_transition(tmp_path, "initial", founding=True, governance_owner_only=True)
+    selected = load_sole_owner_policy(
+        tmp_path, policy_commit=git(tmp_path, "rev-parse", "HEAD")
+    )
+    assert selected is not None
+    assert selected.roles == frozenset({"GovernanceOwner"})
+    assert selected.required_role((CORE_PATH,)) == "GovernanceOwner"
+
+
+def test_sole_owner_loads_protected_store_without_runtime_copy(tmp_path: Path) -> None:
+    from ai4binance.governance.sole_owner import EVIDENCE_STORE_CONFIG
+    from tests.test_governance_gate import _git_for_committed_review as git
+
+    root = tmp_path / "repository"
+    root.mkdir()
+    activation, activation_ref = _real_git_transition(root, "initial", founding=True)
+    head = git(root, "rev-parse", "HEAD")
+    historical = load_sole_owner_policy(root, policy_commit=head)
+    assert historical is not None
+
+    store = tmp_path / "protected"
+    store.mkdir()
+    (root / "runtime").rename(store / "runtime")
+    _write_json(root, EVIDENCE_STORE_CONFIG, {"store_root": str(store)})
+    assert not (root / "runtime").exists()
+    assert load_sole_owner_policy(root, policy_commit=head) == historical
+
+    patch_ref = str(activation["adoption_patch_ref"])
+    patch = store / patch_ref
+    original = patch.read_bytes()
+    patch.write_bytes(original + b"TEST_ONLY changed bytes")
+    with pytest.raises(ValueError, match="SOLE_OWNER_ADOPTION_PATCH_DRIFT"):
+        load_sole_owner_policy(root, policy_commit=head)
+
+    # A valid legacy copy cannot replace a missing record in the selected store.
+    legacy = root / patch_ref
+    legacy.parent.mkdir(parents=True)
+    legacy.write_bytes(original)
+    patch.unlink()
+    with pytest.raises(ValueError, match="SOLE_OWNER_EVIDENCE_PATH"):
+        load_sole_owner_policy(root, policy_commit=head)
+
+    patch.write_bytes(original)
+    activation["revoked_at_utc"] = datetime.now(UTC).isoformat()
+    _write_json(store, activation_ref, activation)
+    with pytest.raises(ValueError, match="SOLE_OWNER_AUTHORITY_REVOKED"):
+        load_sole_owner_policy(root, policy_commit=head)
 
 
 @pytest.mark.parametrize("phase", ["initial", "successor"])
@@ -1946,10 +2145,22 @@ def test_synthetic_transition_rejects_candidate_byte_drift(
         load_sole_owner_policy(root)
 
 
-@pytest.mark.parametrize("phase", ["PERMANENT", "ADOPTION", "ACTIVATION"])
+@pytest.mark.parametrize(
+    "phase",
+    ["PERMANENT", "GOVERNANCE_OWNER_ONLY", "DELEGATED", "ADOPTION", "ACTIVATION"],
+)
 def test_closure_request_uses_one_owner_and_required_constitution_role(
     root: Path, policy: SoleOwnerPolicy, monkeypatch: pytest.MonkeyPatch, phase: str
 ) -> None:
+    if phase == "GOVERNANCE_OWNER_ONLY":
+        policy = replace(policy, roles=frozenset({"GovernanceOwner"}))
+    if phase == "DELEGATED":
+        policy = replace(
+            policy,
+            constitution_owner_model=True,
+            governance_delegate_principal_id="TEST_ONLY_DELEGATE",
+            governance_delegate_paths=frozenset({PATH}),
+        )
     monkeypatch.setattr(
         sys.modules["ai4binance.governance.sole_owner"],
         "load_sole_owner_policy",
@@ -1971,7 +2182,9 @@ def test_closure_request_uses_one_owner_and_required_constitution_role(
                     "git_commit": "a" * 40,
                     "changed_paths": [POLICY_PATH]
                     if phase == "ACTIVATION"
-                    else ["docs/governance/framework_core_vnext_governance.md"],
+                    else [PATH]
+                    if phase == "DELEGATED"
+                    else [CORE_PATH],
                     "change_set_sha256": "2" * 64,
                 },
                 "subject_digest": {
@@ -1984,7 +2197,7 @@ def test_closure_request_uses_one_owner_and_required_constitution_role(
                     "change_class": "C3_GOVERNED",
                     "required_approval_count": 1,
                     "approval_profile": "SOLE_HUMAN_OWNER"
-                    if phase == "PERMANENT"
+                    if phase in {"PERMANENT", "GOVERNANCE_OWNER_ONLY", "DELEGATED"}
                     else "INITIAL_OWNER_AMENDMENT",
                     "evidence_hash": "6" * 64,
                     "authority_family_sha256": "4" * 64,
@@ -1999,15 +2212,19 @@ def test_closure_request_uses_one_owner_and_required_constitution_role(
     )
     assert packet["approval_status"] == "DRAFT_ONLY_NOT_APPROVAL"
     assert packet["required_roles"] == (
-        ["GovernanceOwner"] if phase == "ACTIVATION" else ["ConstitutionOwner"]
+        ["GovernanceOwner"]
+        if phase in {"ACTIVATION", "GOVERNANCE_OWNER_ONLY", "DELEGATED"}
+        else ["ConstitutionOwner"]
     )
     assert packet["independent_human_review"] is False
     assert packet["required_human_person_count"] == 1
     template = packet["approval_record_template"]
     assert len(template) == 1
     assert template[0]["status"] == "DRAFT_ONLY_NOT_APPROVAL"
-    if phase == "PERMANENT":
-        assert template[0]["principal_id"] == policy.owner_principal_id
+    if phase in {"PERMANENT", "GOVERNANCE_OWNER_ONLY", "DELEGATED"}:
+        assert template[0]["principal_id"] == (
+            "TEST_ONLY_DELEGATE" if phase == "DELEGATED" else policy.owner_principal_id
+        )
         assert (
             template[0]["sole_owner_confirmation"]["policy_sha256"]
             == policy.policy_sha256

@@ -8,9 +8,65 @@
       "type": "string",
       "pattern": "^[0-9a-f]{64}$"
     },
+    "legacy_owner_roles": {
+      "const": [
+        "GovernanceOwner",
+        "ConstitutionOwner"
+      ]
+    },
+    "governance_owner_only": {
+      "const": [
+        "GovernanceOwner"
+      ]
+    },
+    "governance_delegate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["principal_id", "paths"],
+      "properties": {
+        "principal_id": { "type": "string", "pattern": "^\\S+$" },
+        "paths": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "policy": {
       "type": "object",
       "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "schema_version": { "const": 1 },
+            "owner_roles": { "$ref": "#/$defs/legacy_owner_roles" }
+          }
+        },
+        {
+          "properties": {
+            "schema_version": { "const": 2 },
+            "owner_roles": { "$ref": "#/$defs/governance_owner_only" }
+          }
+        },
+        {
+          "required": ["governance_delegate"],
+          "properties": {
+            "schema_version": { "const": 3 },
+            "owner_roles": { "$ref": "#/$defs/legacy_owner_roles" }
+          }
+        }
+      ],
+      "allOf": [
+        {
+          "if": { "properties": { "schema_version": { "const": 3 } } },
+          "else": { "not": { "required": ["governance_delegate"] } }
+        },
+        {
+          "if": { "properties": { "activation_status": { "const": "INACTIVE" } } },
+          "then": { "properties": { "governance_delegate": { "type": "null" } } }
+        }
+      ],
       "if": {
         "properties": {
           "activation_status": {
@@ -43,9 +99,7 @@
         "live_eligibility_status"
       ],
       "properties": {
-        "schema_version": {
-          "const": 1
-        },
+        "schema_version": { "type": "integer" },
         "profile": {
           "const": "SOLE_HUMAN_OWNER"
         },
@@ -64,11 +118,11 @@
         "owner_principal_id": {
           "type": "string"
         },
-        "owner_roles": {
-          "type": "array",
-          "const": [
-            "GovernanceOwner",
-            "ConstitutionOwner"
+        "owner_roles": { "type": "array" },
+        "governance_delegate": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/governance_delegate" }
           ]
         },
         "execution_allowed": {
@@ -85,6 +139,26 @@
     "activation": {
       "type": "object",
       "additionalProperties": false,
+      "oneOf": [
+        {
+          "properties": {
+            "contract_version": { "const": "SoleHumanOwnerActivation/v2" },
+            "owner_roles": { "$ref": "#/$defs/legacy_owner_roles" }
+          }
+        },
+        {
+          "properties": {
+            "contract_version": { "const": "SoleHumanOwnerActivation/v3" },
+            "owner_roles": { "$ref": "#/$defs/governance_owner_only" }
+          }
+        },
+        {
+          "properties": {
+            "contract_version": { "const": "SoleHumanOwnerActivation/v4" },
+            "owner_roles": { "$ref": "#/$defs/legacy_owner_roles" }
+          }
+        }
+      ],
       "required": [
         "contract_version",
         "status",
@@ -120,9 +194,7 @@
         "activation_acceptance"
       ],
       "properties": {
-        "contract_version": {
-          "const": "SoleHumanOwnerActivation/v2"
-        },
+        "contract_version": { "type": "string" },
         "status": {
           "const": "ACTIVE"
         },
@@ -141,17 +213,7 @@
           "type": "string",
           "minLength": 1
         },
-        "owner_roles": {
-          "type": "array",
-          "uniqueItems": true,
-          "minItems": 2,
-          "items": {
-            "enum": [
-              "GovernanceOwner",
-              "ConstitutionOwner"
-            ]
-          }
-        },
+        "owner_roles": { "type": "array" },
         "adoption_base_commit": {
           "type": "string",
           "pattern": "^[0-9a-f]{40}$"

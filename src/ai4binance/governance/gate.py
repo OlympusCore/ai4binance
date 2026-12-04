@@ -55,7 +55,6 @@ from ai4binance.governance.personal_research import (
     personal_record_blockers,
 )
 from ai4binance.governance.sole_owner import (
-    INITIAL_AMENDMENT_PATH,
     SoleOwnerPolicy,
     load_initial_owner_amendment,
     load_sole_owner_policy,
@@ -2049,17 +2048,13 @@ def _build_approval_verification(
         and change_class is ChangeApprovalClass.C3_GOVERNED
         and change_set is not None
         and change_set.review_base_commit is not None
-        and (governance_gate.repository_root / INITIAL_AMENDMENT_PATH).is_file()
     ):
         initial_owner = load_initial_owner_amendment(
             governance_gate.repository_root,
             base=change_set.review_base_commit,
             subject_id=subject_digest.subject_id,
             patch_sha256=change_set.review_patch_sha256,
-            candidate_files={
-                path: _sha256(governance_gate.repository_root / path)
-                for path in changed_paths
-            },
+            changed_paths=changed_paths,
             now=datetime.now(UTC),
         )
         if initial_owner is not None:
@@ -3006,6 +3001,11 @@ def load_approval_records(report_path: Path) -> tuple[ApprovalRecord, ...]:
         report_path,
         artifact_name="approval record report",
     )
+    return parse_approval_records(payload)
+
+
+def parse_approval_records(payload: dict[str, Any]) -> tuple[ApprovalRecord, ...]:
+    """Parse the same approval payload whose bytes were checked by the caller."""
     raw_records = payload.get("approval_records", [])
     if not isinstance(raw_records, list):
         raise ValueError("approval record report approval_records must be an array")
