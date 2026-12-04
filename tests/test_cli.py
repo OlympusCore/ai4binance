@@ -2516,8 +2516,9 @@ def test_virtual_market_daemon_prioritizes_and_acknowledges_manual_refresh(
     assert acknowledgement["execution_allowed"] is False
 
 
+@pytest.mark.parametrize("receipt_filename", [None, "ticker-24hr.json"])
 def test_virtual_market_daemon_requests_canonical_refresh_for_stale_data(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, receipt_filename: str | None
 ) -> None:
     from ai4binance.data import market_history_sync
     from ai4binance.data.market_history_continuous import (
@@ -2547,6 +2548,17 @@ def test_virtual_market_daemon_requests_canonical_refresh_for_stale_data(
         assert cycle_report is not None
         assert cycle_settings.timeframes == VIRTUAL_MARKET_COLLECTION_TIMEFRAMES
         assert observed_at == expected_observed_at
+        if receipt_filename is not None:
+            cycle_report.update(
+                failed_stage="ACQUISITION",
+                failed_source_filename=receipt_filename,
+                research_blockers=(
+                    "PUBLIC_DATA_ACQUISITION_FAILED",
+                    "LOCAL_MARKET_SNAPSHOT_STALE",
+                ),
+                virtual_order_ready=False,
+            )
+            return 2
         cycle_report.update(
             snapshot_id="fixture:BTCUSDT",
             research_blockers=("SNAPSHOT_DATA_QUALITY_INVALID", "STALE_CANDLES:5m"),
@@ -2558,19 +2570,17 @@ def test_virtual_market_daemon_requests_canonical_refresh_for_stale_data(
         runtime_cli, "_run_virtual_market_research_cycle", research_cycle
     )
     expected_observed_at = datetime(2026, 9, 24, 13, 30, tzinfo=UTC)
-    assert (
-        runtime_cli.run_virtual_market_daemon(
-            settings,
-            max_cycles=1,
-            public_acquisition=cast(SnapshotAcquirer, object()),
-            clock=lambda: expected_observed_at,
-        )
-        == 0
-    )
+    assert runtime_cli.run_virtual_market_daemon(
+        settings,
+        max_cycles=1,
+        public_acquisition=cast(SnapshotAcquirer, object()),
+        clock=lambda: expected_observed_at,
+    ) == (2 if receipt_filename is not None else 0)
 
     refresh = json.loads((tmp_path / "market-history-refresh-request.json").read_text())
     state = json.loads((tmp_path / "virtual-market.json").read_text())
     assert refresh["requester"] == "VIRTUAL_MARKET"
+    assert refresh.get("receipt_filename") == receipt_filename
     assert refresh["status"] == "PENDING"
     assert refresh["execution_allowed"] is False
     assert state["market_history_refresh"]["state"] == "PENDING"

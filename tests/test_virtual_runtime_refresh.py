@@ -2,10 +2,13 @@
 
 import json
 import os
+import socket
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 from threading import Event
 from types import SimpleNamespace
@@ -13,18 +16,32 @@ from typing import TextIO, cast
 
 import pytest
 
+from ai4binance.agents.orchestrator import EnterpriseOrchestrator
 from ai4binance.agents.validation_gate import ValidationGate
+from ai4binance.application import ResearchApplicationService
 from ai4binance.application.validation_pipeline import VALIDATED_PLAYBOOKS
 from ai4binance.cli import research as research_cli
 from ai4binance.cli import runtime as runtime_cli
 from ai4binance.cli.bootstrap import SnapshotAcquirer
 from ai4binance.config import Settings
 from ai4binance.data import market_history_sync
+from ai4binance.data.market_history_continuous import (
+    VIRTUAL_MARKET_COLLECTION_TIMEFRAMES,
+)
+from ai4binance.data.timeframes import timeframe_duration
+from ai4binance.domain.universe import RESEARCH_MANUAL_UNIVERSE_SOURCE
 from ai4binance.enterprise import resources
 from ai4binance.integrations import research_market_universe
 from ai4binance.integrations.binance import BinanceEligibleMarketSnapshot
+from ai4binance.research_runtime import build_research_application_service
+from ai4binance.schemas import AgentResult, AgentStatus, AnalysisState, MarketSnapshot
 from ai4binance.validation.oos_maturity import OOSValidationSubject
 from ai4binance.validation_pipeline_runtime import HistoricalValidationRuntime
+from tests.test_cli import public_snapshot
+from tests.test_research_application import (
+    _approved_virtual_dge_context,
+    _RuntimeReadyAnalysis,
+)
 
 
 @pytest.fixture
@@ -35,6 +52,189 @@ def local_validation_executor(monkeypatch: pytest.MonkeyPatch) -> None:
         "_runtime_validation_executor",
         lambda: ThreadPoolExecutor(max_workers=1),
     )
+
+
+@pytest.mark.parametrize("scenario", ["approved", "risk_veto", "stale_universe"])
+def test_hotusdt_daemon_persists_only_a_risk_approved_simulated_opening(
+    scenario: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    local_validation_executor: None,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    for name in tuple(os.environ):
+        if name.startswith("AI4BINANCE_"):
+            monkeypatch.delenv(name)
+
+    def deny_network(*_args: object, **_kwargs: object) -> None:
+        pytest.fail("The isolated VirtualMarket cycle attempted network access")
+
+    monkeypatch.setattr(socket.socket, "connect", deny_network)
+    monkeypatch.setattr(socket.socket, "connect_ex", deny_network)
+    monkeypatch.setattr(runtime_cli, "physical_ram_used_gb", lambda: 0.0)
+    monkeypatch.setattr(
+        research_cli, "refresh_runtime_validation", lambda *_args, **_kwargs: {}
+    )
+
+    source = public_snapshot()
+    candle = replace(
+        source.ohlcv_by_timeframe["1h"][0],
+        open=Decimal("100"),
+        high=Decimal("101"),
+        low=Decimal("99"),
+        close=Decimal("100"),
+    )
+    snapshot = replace(
+        source,
+        latest_price=candle.close,
+        bid=Decimal("99.99"),
+        ask=Decimal("100.01"),
+        spread=Decimal("0.02"),
+        timeframes=VIRTUAL_MARKET_COLLECTION_TIMEFRAMES,
+        ohlcv_by_timeframe={
+            tf: tuple(
+                replace(
+                    candle, timestamp=source.created_at - age * timeframe_duration(tf)
+                )
+                for age in (2, 1)
+            )
+            for tf in VIRTUAL_MARKET_COLLECTION_TIMEFRAMES
+        },
+        data_freshness={
+            tf: {"stale": False} for tf in VIRTUAL_MARKET_COLLECTION_TIMEFRAMES
+        },
+    )
+    settings = Settings(minimum_closed_candles=2)
+    selection = settings.market_history_manual_universe_path
+    selection.parent.mkdir(parents=True)
+    selection.write_text("# Fixed HOTUSDT test scope\n", encoding="utf-8")
+    cache = settings.market_history_source_cache_directory / "universe-v3.json"
+    cache.parent.mkdir(parents=True)
+    cache_age = timedelta(minutes=6) if scenario == "stale_universe" else timedelta()
+    selection_digest = research_market_universe.manual_selection_digest(selection)
+    cache.write_text(
+        json.dumps(
+            {
+                "observed_at": (snapshot.created_at - cache_age).isoformat(),
+                "source": RESEARCH_MANUAL_UNIVERSE_SOURCE,
+                "manual_selection_sha256": selection_digest,
+                "spot_symbols": ["HOTUSDT"],
+                "futures_symbols": [],
+                "excluded_assets": [],
+                "execution_allowed": False,
+                "live_eligibility_status": "LIVE_ORDER_BLOCKED",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    requested_symbols: list[str] = []
+
+    class FixedAcquisition:
+        def acquire(self, symbol: str, timeframes: tuple[str, ...]) -> MarketSnapshot:
+            requested_symbols.append(symbol)
+            assert timeframes == snapshot.timeframes
+            return snapshot
+
+    def analyze(
+        _orchestrator: EnterpriseOrchestrator, data: MarketSnapshot
+    ) -> AnalysisState:
+        candidate = _RuntimeReadyAnalysis().candidate_setups[0]
+        approved = scenario == "approved"
+        risk = AgentResult(
+            agent_name="risk",
+            agent_version="fixture",
+            snapshot_id=data.snapshot_id,
+            timestamp=data.created_at,
+            symbol=data.symbol,
+            timeframes=data.timeframes,
+            status=AgentStatus.SUCCESS if approved else AgentStatus.BLOCKED,
+            data_quality=data.data_quality,
+            applicable=True,
+            directional_vote=0,
+            score=0,
+            confidence=1,
+            blockers=() if approved else ("TEST_ONLY_RISK_VETO",),
+            reason_codes=("TEST_ONLY_FIXED_RISK_RESULT",),
+            calculation_metadata={
+                "candidate_id": candidate.candidate_id,
+                "approved": approved,
+                "size_usdt": "700",
+                "quantity": "7",
+                "risk_amount_usdt": "35",
+            },
+        )
+        return AnalysisState(
+            snapshot_id=data.snapshot_id,
+            symbol=data.symbol,
+            timestamp=data.created_at,
+            market_snapshot=data,
+            candidate_setups=(candidate,),
+            agent_results={"risk": risk},
+        )
+
+    def compose(**kwargs: object) -> ResearchApplicationService:
+        return build_research_application_service(
+            **kwargs, virtual_dge_context_builder=_approved_virtual_dge_context
+        )
+
+    monkeypatch.setattr(EnterpriseOrchestrator, "analyze", analyze)
+    monkeypatch.setattr(research_cli, "build_research_application_service", compose)
+
+    journal = runtime_cli._virtual_wallet_journal(settings)
+    journal.record_cycle(
+        snapshot_id="genesis", observed_at=snapshot.created_at, decision=None
+    )
+    before = journal.dashboard_snapshot(snapshot.created_at)
+    initial_ledger = journal.ledger_path.read_bytes()
+    assert runtime_cli.run_virtual_market_daemon(
+        settings,
+        max_cycles=1,
+        public_acquisition=FixedAcquisition(),
+        clock=lambda: snapshot.created_at,
+    ) == (2 if scenario == "stale_universe" else 0)
+    state = json.loads(
+        settings.runtime_state_path.with_name("virtual-market.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert state["execution_allowed"] is False
+    assert state["external_order_allowed"] is False
+    assert state["live_order_allowed"] is False
+    assert state["live_eligibility_status"] == "LIVE_ORDER_BLOCKED"
+
+    after = journal.dashboard_snapshot(snapshot.created_at)
+    if scenario == "approved":
+        assert requested_symbols == ["HOTUSDT"]
+        assert state["virtual_order_ready"] is True
+        ledger = journal.ledger_path.read_bytes()
+        assert ledger.startswith(initial_ledger)
+        (line,) = ledger[len(initial_ledger) :].splitlines()
+        record = json.loads(line)
+        movement = record["payload"]["movement"]
+        assert record["event_type"] == "VIRTUAL_WALLET_MOVEMENT_RECORDED"
+        assert movement["snapshot_id"] == snapshot.snapshot_id
+        assert movement["decision_status"] == "ORDER_READY"
+        assert movement["managed_position"]["symbol"] == "HOTUSDT"
+        assert journal.open_position_symbols() == ("HOTUSDT",)
+        wallets = cast(dict[str, dict[str, object]], after["wallets"])
+        assert wallets["Virtual_Spot_Wallet"]["open_position_count"] == 1
+    else:
+        assert state["virtual_order_ready"] is False
+        assert journal.ledger_path.read_bytes() == initial_ledger
+        assert after == before
+        if scenario == "risk_veto":
+            assert requested_symbols == ["HOTUSDT"]
+            assert state["risk_approved"] is False
+            assert state["virtual_runtime_evaluated"] is False
+            assert "TEST_ONLY_RISK_VETO" in state["research_blockers"]
+        else:
+            assert requested_symbols == []
+            assert state["failed_stage"] == "UNIVERSE_VALIDATION"
+            assert (
+                "VIRTUAL_MARKET_UNIVERSE_UNAVAILABLE_OR_STALE"
+                in state["cycle_blockers"]
+            )
 
 
 def test_spawned_validation_worker_preserves_malformed_evidence_denial(

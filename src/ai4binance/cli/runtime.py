@@ -1297,13 +1297,30 @@ def _request_market_history_refresh_if_stale(
         if isinstance(raw_blockers, (list, tuple))
         else ()
     )
-    if not any(item.startswith("STALE_CANDLES:") for item in blockers):
-        return
+    receipt_filename = cycle_report.get("failed_source_filename")
+    futures_receipt = next(
+        (
+            item.removeprefix("FUTURES_LIQUIDITY_LOCAL_MARKET_SNAPSHOT_STALE:")
+            for item in blockers
+            if item.startswith("FUTURES_LIQUIDITY_LOCAL_MARKET_SNAPSHOT_STALE:")
+        ),
+        None,
+    )
+    if "LOCAL_MARKET_SNAPSHOT_STALE" not in blockers:
+        receipt_filename = futures_receipt
+        if receipt_filename is None and not any(
+            item.startswith("STALE_CANDLES:") for item in blockers
+        ):
+            return
     from ai4binance.data.market_history_continuous import (
         enqueue_market_history_refresh_request,
     )
 
     try:
+        if "LOCAL_MARKET_SNAPSHOT_STALE" in blockers and not isinstance(
+            receipt_filename, str
+        ):
+            raise ValueError("Stale snapshot receipt filename is missing")
         refresh = enqueue_market_history_refresh_request(
             path,
             market=str(cycle_report.get("market", "SPOT")),
@@ -1311,6 +1328,9 @@ def _request_market_history_refresh_if_stale(
             eligible_symbols=eligible_symbols,
             requested_at=observed_at,
             requester="VIRTUAL_MARKET",
+            receipt_filename=receipt_filename
+            if isinstance(receipt_filename, str)
+            else None,
         )
     except OSError, ValueError:
         cycle_report["market_history_refresh"] = {

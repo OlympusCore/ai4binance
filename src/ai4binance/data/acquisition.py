@@ -244,7 +244,11 @@ class LocalMarketSnapshotTransport:
             raise ValueError("ticker snapshot filename is unsupported")
 
     def get_json(
-        self, path: str, params: Mapping[str, str | int] | None = None
+        self,
+        path: str,
+        params: Mapping[str, str | int] | None = None,
+        *,
+        minimum_observed_at: datetime | None = None,
     ) -> object:
         if path == "/api/v3/time":
             return {"serverTime": int(self.clock().timestamp() * 1000)}
@@ -273,7 +277,9 @@ class LocalMarketSnapshotTransport:
             payload = json.loads(
                 (self.directory / filenames[path]).read_text(encoding="utf-8")
             )
-            if path.startswith("/fapi/") and payload.get("source") != path:
+            if (
+                path.startswith("/fapi/") or minimum_observed_at is not None
+            ) and payload.get("source") != path:
                 raise ValueError("LOCAL_MARKET_SNAPSHOT_SOURCE_INVALID")
             observed = datetime.fromisoformat(payload["observed_at"])
             if observed.utcoffset() is None:
@@ -283,6 +289,8 @@ class LocalMarketSnapshotTransport:
                 86400 if path.endswith("exchangeInfo") else self.maximum_age_seconds
             )
             self._validate_receipt_time(observed, cutoff_at, maximum_age)
+            if minimum_observed_at is not None and observed < minimum_observed_at:
+                raise ValueError("LOCAL_MARKET_SNAPSHOT_STALE")
             symbol = str((params or {}).get("symbol", ""))
             rows = (
                 payload["payload"]["symbols"]

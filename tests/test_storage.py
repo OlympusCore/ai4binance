@@ -3,14 +3,17 @@
 import json
 import os
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum
 from pathlib import Path
-from typing import cast
+from threading import Event
+from typing import BinaryIO, cast
 
 import pytest
 
+from ai4binance.events import file_lock
 from ai4binance.infrastructure.persistence import safe_json
 from ai4binance.storage import (
     AuditEvent,
@@ -25,6 +28,38 @@ from ai4binance.storage import (
 from ai4binance.storage.destination_verification import read_json_object
 
 NOW = datetime(2026, 7, 11, tzinfo=UTC)
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows enforces byte-range read locks")
+def test_jsonl_append_waits_for_existing_file_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "events.jsonl"
+    store = JsonlAuditStore(path, tamper_evident=True)
+    event = AuditEvent("RESEARCH_COMPLETED", NOW, {"safe": True})
+    attempted = Event()
+    acquire = file_lock._acquire_file_lock
+
+    def observe_acquisition(stream: BinaryIO) -> None:
+        attempted.set()
+        acquire(stream)
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        with file_lock.exclusive_file_lock(path.with_suffix(".jsonl.lock")):
+            monkeypatch.setattr(file_lock, "_acquire_file_lock", observe_acquisition)
+            contender = executor.submit(store.append_verified, event)
+            contender.add_done_callback(lambda _future: attempted.set())
+            assert attempted.wait(timeout=5)
+            if contender.done():
+                contender.result()
+                pytest.fail("Append completed before the lock was released")
+            assert not path.exists()
+        result = contender.result(timeout=5)
+
+    (line,) = path.read_text(encoding="utf-8").splitlines()
+    assert json.loads(line)["event_type"] == event.event_type
+    assert result.status is VerificationStatus.VERIFIED
+    assert store.verify_chain()
 
 
 def test_chained_successor_preserves_legacy_and_reopens_idempotently(

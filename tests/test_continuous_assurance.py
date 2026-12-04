@@ -877,7 +877,10 @@ def test_security_control_profile_is_small_default_on_and_report_only() -> None:
 def test_security_triggers_route_to_bounded_eaacie_domains(
     trigger_type: SecurityAuditTriggerType,
     expected_domains: set[SecurityDomain],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.chdir(tmp_path)
     engine = CentralAuditTriggerEngine()
     event = engine.security_event(
         trigger_type,
@@ -888,6 +891,7 @@ def test_security_triggers_route_to_bounded_eaacie_domains(
     decision = plan.route_decisions[0]
     payload = plan.to_payload()["security_audit"]
 
+    assert canonical_trace_journal_path(tmp_path).is_file()
     assert set(decision.security_domains) == expected_domains
     assert decision.security_trigger_type is trigger_type
     assert decision.review_required is True

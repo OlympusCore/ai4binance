@@ -10,6 +10,7 @@ from concurrent.futures import wait as future_wait
 from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 from threading import Event, Lock, Thread
 from types import SimpleNamespace
@@ -27,6 +28,10 @@ from ai4binance.cli.market_data import (
 )
 from ai4binance.config import Settings
 from ai4binance.core.errors import ExchangeHttpError, ExchangeTransportError
+from ai4binance.data.acquisition import (
+    LocalMarketSnapshotError,
+    LocalMarketSnapshotTransport,
+)
 from ai4binance.data.archive import ParquetOHLCVArchive
 from ai4binance.data.market_history_continuous import (
     _ENRICHMENT_TIMEFRAMES,
@@ -1176,6 +1181,88 @@ def test_virtual_market_refresh_request_preserves_single_writer_safety(
     assert status["requester"] == "VIRTUAL_MARKET"
     assert status["execution_allowed"] is False
     assert status["live_eligibility_status"] == "LIVE_ORDER_BLOCKED"
+
+
+@pytest.mark.parametrize("collector_can_refresh", [True, False])
+def test_virtual_snapshot_refresh_requires_the_requested_receipt(
+    tmp_path: Path, collector_can_refresh: bool
+) -> None:
+    class ReceiptTransport(Transport):
+        def get_json(
+            self, path: str, params: Mapping[str, str | int] | None = None
+        ) -> object:
+            if path != endpoint:
+                return super().get_json(path, params)
+            self.calls.append((path, {}))
+            attempts = sum(call == endpoint for call, _ in self.calls)
+            if attempts == 1:
+                return [{"symbol": "BTCUSDT", "lastPrice": "100"}]
+            return (
+                [{"symbol": "BTCUSDT", "lastPrice": "101"}]
+                if collector_can_refresh
+                else []
+            )
+
+    endpoint = "/api/v3/ticker/24hr"
+    filename = "ticker-24hr.json"
+    transport = ReceiptTransport()
+    instance = collector(tmp_path, transport)
+    instance.clock = lambda: NOW
+    request_path = (tmp_path / "market-history-refresh-request.json").resolve()
+    instance.refresh_request_path = request_path
+    directory = instance.history.archive_root / "spot" / "metadata"
+    query = {"symbol": "BTCUSDT"}
+    _save(
+        directory / filename,
+        {
+            "source": endpoint,
+            "observed_at": (NOW - timedelta(minutes=20)).isoformat(),
+            "rows": [{"symbol": "BTCUSDT", "lastPrice": "99"}],
+        },
+    )
+    reader = LocalMarketSnapshotTransport(directory, clock=lambda: NOW)
+    with pytest.raises(LocalMarketSnapshotError) as stale:
+        reader.get_json(endpoint, query)
+    assert stale.value.blocker_code == "LOCAL_MARKET_SNAPSHOT_STALE"
+    enqueue = partial(
+        enqueue_market_history_refresh_request,
+        request_path,
+        market="SPOT",
+        symbol="BTCUSDT",
+        eligible_symbols=("BTCUSDT",),
+        requested_at=NOW,
+    )
+    first = enqueue(requester="VIRTUAL_MARKET", receipt_filename=filename)
+    duplicate = enqueue(requester="VIRTUAL_MARKET", receipt_filename=filename)
+    candle_request = enqueue()
+    assert first == duplicate
+    assert candle_request["state"] == "BUSY"
+    assert candle_request["request_id"] == first["request_id"]
+
+    # The periodic writer can publish fresh data that predates this request.
+    # Only the collector's targeted refresh can advance its receipt to NOW.
+    instance.sync_cycle(observed_at=NOW - timedelta(seconds=1))
+
+    status = market_history_refresh_status(request_path)
+    assert status["request_id"] == first["request_id"]
+    assert status["receipt_filename"] == filename
+    assert status["execution_allowed"] is False
+    assert status["promotion_status"] == "RESEARCH_ONLY"
+    assert status["live_eligibility_status"] == "LIVE_ORDER_BLOCKED"
+    assert sum(call == endpoint for call, _ in transport.calls) == 2
+    if collector_can_refresh:
+        assert status["state"] == "DATA_READY"
+        assert status["blockers"] == []
+        assert reader.get_json(endpoint, query, minimum_observed_at=NOW) == {
+            "symbol": "BTCUSDT",
+            "lastPrice": "101",
+        }
+    else:
+        assert status["state"] == "DATA_BLOCKED"
+        assert status["blockers"] == ["MARKET_HISTORY_REFRESH_RECEIPT_NOT_VERIFIED"]
+        with pytest.raises(LocalMarketSnapshotError) as unrefreshed:
+            reader.get_json(endpoint, query, minimum_observed_at=NOW)
+        assert unrefreshed.value.blocker_code == "LOCAL_MARKET_SNAPSHOT_STALE"
 
 
 def test_dashboard_refresh_request_is_completed_by_the_canonical_collector(

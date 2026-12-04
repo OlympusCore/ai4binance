@@ -5,9 +5,10 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
 
@@ -2885,6 +2886,109 @@ Invoke-DeterministicGovernanceGate
     assert payload["independent_approval_preserved"] is True
 
 
+def _exercise_test_owner_channel(
+    approval_path: Path, frozen_binding: dict[str, object]
+) -> None:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    # A fixture-only issuer pins its key outside the received decision. The
+    # subprocess is the simulated owner channel, separate from the replay reader.
+    issuer = Ed25519PrivateKey.generate()
+    trusted_key = issuer.public_key()
+    expected = {
+        **frozen_binding,
+        "approver_id": "test-only-reviewer",
+        "principal_id": "test-only-owner",
+        "approver_role": "GovernanceOwner",
+        "operation": "FULL_APPROVAL_REPLAY",
+    }
+    issued = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            "-c",
+            """
+import json
+import sys
+from datetime import UTC, datetime
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+request = json.load(sys.stdin)
+key = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(request['fixture_key']))
+approved_at = datetime.now(UTC).isoformat()
+payload = json.dumps({**request['decision'], 'approved_at_utc': approved_at})
+print(json.dumps({'payload': payload, 'signature': key.sign(payload.encode()).hex()}))
+""",
+        ],
+        cwd=approval_path.parent,
+        input=json.dumps(
+            {"fixture_key": issuer.private_bytes_raw().hex(), "decision": expected}
+        ),
+        text=True,
+        capture_output=True,
+        check=True,
+        timeout=30,
+    )
+    envelope = json.loads(issued.stdout)
+
+    def record_decision(payload: str, signature: bytes) -> None:
+        trusted_key.verify(signature, payload.encode())
+        decision = json.loads(payload)
+        decision_at_text = decision.pop("approved_at_utc")
+        if decision != expected:
+            raise ValueError("TEST_DECISION_BINDING_MISMATCH")
+        decision_at = datetime.fromisoformat(decision_at_text)
+        expires_at = decision_at + timedelta(minutes=120)
+        if not decision_at <= datetime.now(UTC) < expires_at:
+            raise ValueError("TEST_DECISION_OUTSIDE_VALIDITY_WINDOW")
+        decision.pop("operation")
+        approval_path.write_text(
+            json.dumps(
+                {
+                    "approval_records": [
+                        {
+                            **decision,
+                            "approval_id": "test-only-approval",
+                            "approved_at_utc": decision_at_text,
+                            "expires_at_utc": expires_at.isoformat(),
+                            "status": "APPROVED_FOR_IMPLEMENTATION",
+                            "evidence_refs": ["test-only-fixture"],
+                            "execution_allowed": False,
+                            "live_eligibility_status": "LIVE_ORDER_BLOCKED",
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    payload = envelope["payload"]
+    with pytest.raises(InvalidSignature):
+        record_decision(payload, Ed25519PrivateKey.generate().sign(payload.encode()))
+    assert not approval_path.exists()
+    for field, wrong_value, error in (
+        ("principal_id", "test-only-different-owner", "BINDING_MISMATCH"),
+        ("subject_sha256", "9" * 64, "BINDING_MISMATCH"),
+        ("operation", "PUSH", "BINDING_MISMATCH"),
+        (
+            "approved_at_utc",
+            (datetime.now(UTC) - timedelta(minutes=121)).isoformat(),
+            "OUTSIDE_VALIDITY_WINDOW",
+        ),
+    ):
+        changed = json.dumps({**json.loads(payload), field: wrong_value})
+        with pytest.raises(ValueError, match=f"TEST_DECISION_{error}"):
+            record_decision(changed, issuer.sign(changed.encode()))
+        assert not approval_path.exists()
+    record_decision(payload, bytes.fromhex(envelope["signature"]))
+    recorded = json.loads(approval_path.read_text(encoding="utf-8"))[
+        "approval_records"
+    ][0]
+    assert recorded["approved_at_utc"] == json.loads(payload)["approved_at_utc"]
+
+
 def test_quality_script_replays_only_hash_bound_same_subject_full_evidence(
     tmp_path: Path,
 ) -> None:
@@ -3033,7 +3137,7 @@ catch {
         "constitution_sync": {"status": "PASS"},
         "repository_conformance": {"status": "PASS"},
         "repository_validator_gate": {"status": "PASS"},
-        "approval_verification": {"required_approval_count": 2},
+        "approval_verification": {"required_approval_count": 1},
         "docs_hygiene": {"check_id": "DOCS_HYGIENE", **test_evidence},
         "artifact_hygiene": {"check_id": "ARTIFACT_HYGIENE", **test_evidence},
         "constitution_sync_tests": {
@@ -3045,30 +3149,16 @@ catch {
         "live_eligibility_status": "LIVE_ORDER_BLOCKED",
     }
     governance_path.write_text(json.dumps(governance_payload), encoding="utf-8")
-    approval_path.write_text(
-        json.dumps(
-            {
-                "approval_records": [
-                    {
-                        "subject_ref": relative(governance_path),
-                        "approval_id": "test-only-approval",
-                        "approver_id": "test-only-reviewer",
-                        "approver_role": "GovernanceOwner",
-                        "status": "APPROVED_FOR_IMPLEMENTATION",
-                        "change_class": "C3_GOVERNED",
-                        "subject_sha256": "4" * 64,
-                        "scope_hash": "8" * 64,
-                        "quality_gate_evidence_sha256": quality_gate_hash,
-                        "governance_gate_evidence_sha256": governance_gate_hash,
-                        "approved_at_utc": "2026-09-27T00:00:00Z",
-                        "evidence_refs": ["test-only-fixture"],
-                        "execution_allowed": False,
-                        "live_eligibility_status": "LIVE_ORDER_BLOCKED",
-                    }
-                ]
-            }
-        ),
-        encoding="utf-8",
+    _exercise_test_owner_channel(
+        approval_path,
+        {
+            "subject_ref": relative(governance_path),
+            "change_class": "C2_BEHAVIORAL",
+            "subject_sha256": subject["subject_id"],
+            "scope_hash": expected_change_set_sha256,
+            "quality_gate_evidence_sha256": quality_gate_hash,
+            "governance_gate_evidence_sha256": governance_gate_hash,
+        },
     )
 
     (run_dir / "pytest-results.xml").write_text(

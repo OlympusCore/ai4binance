@@ -36,6 +36,7 @@ from ai4binance.data.market_history_sync import (
 )
 from ai4binance.data.market_universe_retention import MarketUniverseRetention
 from ai4binance.data.timeframes import timeframe_duration
+from ai4binance.events.file_lock import exclusive_file_lock
 from ai4binance.exchange.client import JsonTransport
 from ai4binance.exchange.rate_limit import (
     RequestPriority,
@@ -108,6 +109,11 @@ _REFRESH_REQUEST_PENDING_FIELDS = frozenset(
     }
 )
 _REFRESH_REQUEST_SYMBOL = re.compile(r"[A-Z0-9]{4,24}")
+_SNAPSHOT_RECEIPT_KINDS: Final = {
+    "exchange-info.json": "exchangeInfo",
+    "ticker-24hr.json": "ticker/24hr",
+    "ticker-bookTicker.json": "ticker/bookTicker",
+}
 _ANALYSIS_READY_STREAM_STATES = frozenset({"CURRENT", "SHARED", "NOT_APPLICABLE"})
 
 SymbolReadyHandler = Callable[[str, str, datetime], Mapping[str, object]]
@@ -125,10 +131,20 @@ def _read_refresh_request(path: Path) -> dict[str, object] | None:
     if path.is_symlink() or path.stat().st_size > _REFRESH_REQUEST_MAX_BYTES:
         raise ValueError("MARKET_HISTORY_REFRESH_REQUEST_INVALID")
     value = _load(path)
+    fields = _REFRESH_REQUEST_PENDING_FIELDS
+    if "receipt_filename" in value:
+        filename = value["receipt_filename"]
+        if (
+            value.get("requester") != "VIRTUAL_MARKET"
+            or not isinstance(filename, str)
+            or filename not in _SNAPSHOT_RECEIPT_KINDS
+        ):
+            raise ValueError("MARKET_HISTORY_REFRESH_REQUEST_INVALID")
+        fields = fields | {"receipt_filename"}
     if value.get("status") != "PENDING":
         if (
             value.get("status") not in {"DATA_READY", "DATA_BLOCKED"}
-            or set(value) != (_REFRESH_REQUEST_PENDING_FIELDS | {"completed_at"})
+            or set(value) != (fields | {"completed_at"})
             or not isinstance(value.get("completed_at"), str)
             or any(
                 value.get(key) != expected
@@ -138,7 +154,7 @@ def _read_refresh_request(path: Path) -> dict[str, object] | None:
         ):
             raise ValueError("MARKET_HISTORY_REFRESH_REQUEST_INVALID")
         return value
-    if set(value) != _REFRESH_REQUEST_PENDING_FIELDS:
+    if set(value) != fields:
         raise ValueError("MARKET_HISTORY_REFRESH_REQUEST_INVALID")
     requested_at = datetime.fromisoformat(str(value.get("requested_at", "")))
     if requested_at.tzinfo is None or requested_at.utcoffset() is None:
@@ -185,6 +201,7 @@ def enqueue_market_history_refresh_request(
     eligible_symbols: tuple[str, ...],
     requested_at: datetime,
     requester: str = "DASHBOARD",
+    receipt_filename: str | None = None,
 ) -> dict[str, object]:
     """Persist one bounded freshness request; never replace a pending job."""
 
@@ -193,6 +210,11 @@ def enqueue_market_history_refresh_request(
     normalized_requester = requester.strip().upper()
     if normalized_requester not in _REFRESH_REQUESTERS:
         raise ValueError("market history refresh requester is invalid")
+    if receipt_filename is not None and (
+        normalized_requester != "VIRTUAL_MARKET"
+        or receipt_filename not in _SNAPSHOT_RECEIPT_KINDS
+    ):
+        raise ValueError("market history refresh receipt filename is invalid")
     normalized_symbol = symbol.strip().upper()
     if (
         market not in {"SPOT", "USD_M_FUTURES"}
@@ -204,47 +226,52 @@ def enqueue_market_history_refresh_request(
             "blockers": ["MARKET_HISTORY_REFRESH_REQUEST_INELIGIBLE"],
             **_REFRESH_REQUEST_SAFE_FIELDS,
         }
-    existing = _read_refresh_request(path)
-    if existing is not None and existing.get("status") == "PENDING":
-        existing_at = datetime.fromisoformat(str(existing["requested_at"]))
-        age = requested_at.astimezone(UTC) - existing_at.astimezone(UTC)
-        if age <= _REFRESH_REQUEST_MAX_AGE and age >= timedelta(minutes=-1):
-            if (
-                existing.get("market") == market
-                and existing.get("symbol") == normalized_symbol
-            ):
-                return {**existing, "state": "PENDING"}
-            return {
-                "state": "BUSY",
-                "request_id": existing.get("request_id"),
-                "blockers": ["MARKET_HISTORY_REFRESH_REQUEST_ALREADY_PENDING"],
-                **_REFRESH_REQUEST_SAFE_FIELDS,
-            }
-    request_id = (
-        "market-history:"
-        + sha256(
-            f"{normalized_requester}:{market}:{normalized_symbol}:{requested_at.isoformat()}".encode()
-        ).hexdigest()[:24]
-    )
-    request: dict[str, object] = {
-        "schema_version": "MarketHistoryRefreshRequest/v1",
-        "request_id": request_id,
-        "requested_at": requested_at.astimezone(UTC).isoformat(),
-        "requester": normalized_requester,
-        "market": market,
-        "symbol": normalized_symbol,
-        "status": "PENDING",
-        "blockers": [],
-        **_REFRESH_REQUEST_SAFE_FIELDS,
-    }
-    write_json_object_verified(
-        path,
-        request,
-        blocker="MARKET_HISTORY_REFRESH_REQUEST_WRITE_FAILED",
-        subject_id=request_id,
-        indent=2,
-        durable=True,
-    )
+    with exclusive_file_lock(path.with_suffix(".lock")):
+        existing = _read_refresh_request(path)
+        if existing is not None and existing.get("status") == "PENDING":
+            existing_at = datetime.fromisoformat(str(existing["requested_at"]))
+            age = requested_at.astimezone(UTC) - existing_at.astimezone(UTC)
+            if -timedelta(minutes=1) <= age <= _REFRESH_REQUEST_MAX_AGE:
+                if (
+                    existing.get("market") == market
+                    and existing.get("symbol") == normalized_symbol
+                    and existing.get("receipt_filename") == receipt_filename
+                ):
+                    return {**existing, "state": "PENDING"}
+                return {
+                    "state": "BUSY",
+                    "request_id": existing.get("request_id"),
+                    "blockers": ["MARKET_HISTORY_REFRESH_REQUEST_ALREADY_PENDING"],
+                    **_REFRESH_REQUEST_SAFE_FIELDS,
+                }
+        identity = (
+            f"{normalized_requester}:{market}:{normalized_symbol}:"
+            f"{requested_at.isoformat()}"
+        )
+        if receipt_filename is not None:
+            identity = f"{identity}:{receipt_filename}"
+        request_id = "market-history:" + sha256(identity.encode()).hexdigest()[:24]
+        request: dict[str, object] = {
+            "schema_version": "MarketHistoryRefreshRequest/v1",
+            "request_id": request_id,
+            "requested_at": requested_at.astimezone(UTC).isoformat(),
+            "requester": normalized_requester,
+            "market": market,
+            "symbol": normalized_symbol,
+            "status": "PENDING",
+            "blockers": [],
+            **_REFRESH_REQUEST_SAFE_FIELDS,
+        }
+        if receipt_filename is not None:
+            request["receipt_filename"] = receipt_filename
+        write_json_object_verified(
+            path,
+            request,
+            blocker="MARKET_HISTORY_REFRESH_REQUEST_WRITE_FAILED",
+            subject_id=request_id,
+            indent=2,
+            durable=True,
+        )
     return {**request, "state": "PENDING"}
 
 
@@ -746,6 +773,8 @@ class ContinuousMarketHistory:
                                 status="DATA_BLOCKED",
                                 blockers=("MARKET_HISTORY_REFRESH_REQUEST_INELIGIBLE",),
                             )
+                        elif "receipt_filename" in candidate:
+                            self._complete_snapshot_refresh(candidate, market_work)
                         else:
                             refresh_request = candidate
                             requested_identity = (
@@ -1351,6 +1380,9 @@ class ContinuousMarketHistory:
                             blockers=("MARKET_HISTORY_REFRESH_REQUEST_INELIGIBLE",),
                         )
                         return
+                    if "receipt_filename" in candidate:
+                        self._complete_snapshot_refresh(candidate, market_work)
+                        return
                     active_request = candidate
                     active_identity = identity
                     enqueue_enrichment(identity)
@@ -1780,13 +1812,70 @@ class ContinuousMarketHistory:
             "completed_at": max(completion_utc, requested_utc).isoformat(),
             "blockers": list(blockers),
         }
-        write_json_object_verified(
-            self.refresh_request_path,
-            result,
-            blocker="MARKET_HISTORY_REFRESH_REQUEST_COMPLETE_WRITE_FAILED",
-            subject_id=str(request["request_id"]),
-            indent=2,
-            durable=True,
+        with exclusive_file_lock(self.refresh_request_path.with_suffix(".lock")):
+            current = _read_refresh_request(self.refresh_request_path)
+            if (
+                current is None
+                or current["status"] != "PENDING"
+                or current["request_id"] != request["request_id"]
+            ):
+                return
+            write_json_object_verified(
+                self.refresh_request_path,
+                result,
+                blocker="MARKET_HISTORY_REFRESH_REQUEST_COMPLETE_WRITE_FAILED",
+                subject_id=str(request["request_id"]),
+                indent=2,
+                durable=True,
+            )
+
+    def _complete_snapshot_refresh(
+        self,
+        request: dict[str, object],
+        market_work: tuple[tuple[str, tuple[str, ...], JsonTransport | None], ...],
+    ) -> None:
+        """Complete a receipt request only after verifying the canonical file."""
+        from ai4binance.data.acquisition import LocalMarketSnapshotTransport
+
+        now = self.clock().astimezone(UTC)
+        requested_at = datetime.fromisoformat(str(request["requested_at"]))
+        market = "spot" if request["market"] == "SPOT" else "usd_m_futures"
+        symbol = str(request["symbol"])
+        _, symbols, transport = next(item for item in market_work if item[0] == market)
+        kind = _SNAPSHOT_RECEIPT_KINDS[str(request["receipt_filename"])]
+        endpoint = _prefix(market) + kind
+        reader = LocalMarketSnapshotTransport(
+            self.history.archive_root / market / "metadata",
+            clock=self.clock,
+        )
+        blockers: tuple[str, ...] = ()
+        if not -timedelta(minutes=1) <= now - requested_at <= _REFRESH_REQUEST_MAX_AGE:
+            blockers = ("MARKET_HISTORY_REFRESH_REQUEST_EXPIRED",)
+        elif transport is None or symbol not in symbols:
+            blockers = ("MARKET_HISTORY_REFRESH_REQUEST_INELIGIBLE",)
+        else:
+            try:
+                try:
+                    reader.get_json(
+                        endpoint, {"symbol": symbol}, minimum_observed_at=requested_at
+                    )
+                except ExchangeError:
+                    if kind == "exchangeInfo":
+                        transport.get_json(endpoint)
+                    else:
+                        self._persist_bulk_snapshot(
+                            market, symbols, transport, kind, now
+                        )
+                    reader.get_json(
+                        endpoint, {"symbol": symbol}, minimum_observed_at=requested_at
+                    )
+            except ExchangeError, OSError, ValueError:
+                blockers = ("MARKET_HISTORY_REFRESH_RECEIPT_NOT_VERIFIED",)
+        self._complete_refresh_request(
+            request,
+            now,
+            status="DATA_BLOCKED" if blockers else "DATA_READY",
+            blockers=blockers,
         )
 
     def _refresh_request_data_blockers(
@@ -2273,48 +2362,50 @@ class ContinuousMarketHistory:
     ) -> None:
         if not symbols:
             return
-        prefix = _prefix(market)
         kinds: tuple[str, ...] = ("ticker/bookTicker", "ticker/24hr")
         if market != "spot":
             kinds += ("premiumIndex",)
         for kind in kinds:
-            raw = transport.get_json(prefix + kind)
-            if not isinstance(raw, list) or any(
-                not isinstance(item, dict) for item in raw
-            ):
-                raise ValueError("public bulk snapshot must be an object array")
-            selected = [item for item in raw if item.get("symbol") in symbols]
-            if {item.get("symbol") for item in selected} != set(symbols):
-                raise ValueError("public bulk snapshot coverage is incomplete")
-            _save(
-                self.history.archive_root
-                / market
-                / "metadata"
-                / (kind.replace("/", "-") + ".json"),
-                {
-                    "observed_at": now.isoformat(),
-                    "source": prefix + kind,
-                    "rows": selected,
-                    **_SAFE_STATE,
-                },
-            )
-            if kind == "ticker/24hr":
-                _save(
-                    self.history.archive_root
-                    / market
-                    / "metadata"
-                    / "wallet-price-coverage.json",
-                    {
-                        "observed_at": now.isoformat(),
-                        "source": prefix + kind,
-                        "rows": raw,
-                        **_SAFE_STATE,
-                    },
-                )
-
+            self._persist_bulk_snapshot(market, symbols, transport, kind, now)
         if market == "usd_m_futures":
             for symbol in symbols:
                 self._refresh_current_open_interest(symbol, now)
+
+    def _persist_bulk_snapshot(
+        self,
+        market: str,
+        symbols: tuple[str, ...],
+        transport: JsonTransport,
+        kind: str,
+        now: datetime,
+    ) -> None:
+        endpoint = _prefix(market) + kind
+        raw = transport.get_json(endpoint)
+        if not isinstance(raw, list) or any(not isinstance(item, dict) for item in raw):
+            raise ValueError("public bulk snapshot must be an object array")
+        selected = [item for item in raw if item.get("symbol") in symbols]
+        if {item.get("symbol") for item in selected} != set(symbols):
+            raise ValueError("public bulk snapshot coverage is incomplete")
+        directory = self.history.archive_root / market / "metadata"
+        _save(
+            directory / (kind.replace("/", "-") + ".json"),
+            {
+                "observed_at": now.isoformat(),
+                "source": endpoint,
+                "rows": selected,
+                **_SAFE_STATE,
+            },
+        )
+        if kind == "ticker/24hr":
+            _save(
+                directory / "wallet-price-coverage.json",
+                {
+                    "observed_at": now.isoformat(),
+                    "source": endpoint,
+                    "rows": raw,
+                    **_SAFE_STATE,
+                },
+            )
 
     def _refresh_current_open_interest(
         self, symbol: str, now: datetime

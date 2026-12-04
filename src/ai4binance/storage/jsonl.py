@@ -10,11 +10,12 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from threading import Lock
-from typing import Any, BinaryIO, cast
+from typing import BinaryIO
 
 from ai4binance.core import (
     read_bounded_jsonl_tail as _read_bounded_jsonl_tail,
 )
+from ai4binance.events.file_lock import exclusive_file_lock
 from ai4binance.reporting import to_primitive
 from ai4binance.storage.destination_verification import (
     VerifiedWriteResult,
@@ -559,14 +560,8 @@ class JsonlAuditStore:
     @contextmanager
     def _file_lock(self) -> Iterator[None]:
         lock_path = self.path.with_suffix(f"{self.path.suffix}.lock")
-        lock_path.parent.mkdir(parents=True, exist_ok=True)
-        lock_path.touch(exist_ok=True)
-        with lock_path.open("r+b") as stream:
-            _acquire_file_lock(stream)
-            try:
-                yield
-            finally:
-                _release_file_lock(stream)
+        with exclusive_file_lock(lock_path):
+            yield
 
     def _read_last_nonempty_line(self) -> bytes:
         with self.path.open("rb") as stream:
@@ -723,47 +718,8 @@ def _text_field(payload: Mapping[str, object], name: str, *, label: str) -> str:
     return value
 
 
-def _acquire_file_lock(stream: BinaryIO) -> None:
-    if os.name == "nt":
-        import msvcrt
-
-        stream.seek(0)
-        if stream.tell() == 0 and stream.read(1) == b"":
-            stream.seek(0)
-            stream.write(b"0")
-            stream.flush()
-        stream.seek(0)
-        msvcrt.locking(stream.fileno(), msvcrt.LK_LOCK, 1)
-        return
-
-    import fcntl
-
-    flock = cast(Any, getattr(fcntl, "flock", None))
-    lock_ex = cast(Any, getattr(fcntl, "LOCK_EX", None))
-    if flock is None or lock_ex is None:
-        raise RuntimeError("POSIX file locking is unavailable on this platform.")
-    flock(stream.fileno(), lock_ex)
-
-
 def _file_sha256_or_none(path: Path) -> str | None:
     if not path.exists():
         return None
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def _release_file_lock(stream: BinaryIO) -> None:
-    if os.name == "nt":
-        import msvcrt
-
-        stream.seek(0)
-        msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
-        return
-
-    import fcntl
-
-    flock = cast(Any, getattr(fcntl, "flock", None))
-    lock_un = cast(Any, getattr(fcntl, "LOCK_UN", None))
-    if flock is None or lock_un is None:
-        raise RuntimeError("POSIX file locking is unavailable on this platform.")
-    flock(stream.fileno(), lock_un)
