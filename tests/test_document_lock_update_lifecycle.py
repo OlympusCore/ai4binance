@@ -829,6 +829,62 @@ def test_application_preflight_checks_exact_bytes_and_offset_aware_window(
     assert {path: (root / path).read_bytes() for path in paths} == originals
 
 
+def test_application_preflight_checks_capacity_for_the_next_update(
+    installed: tuple[Path, dict[str, Any], dict[str, bytes]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    root, predecessor, _ = installed
+    paths = ("AGENTS.md", MANIFEST, authority.CONTEXT_PATH)
+    application_time = NOW + timedelta(hours=33, minutes=30)
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> Self:
+            return cls.fromtimestamp(application_time.timestamp(), tz)
+
+    monkeypatch.setattr(authority, "datetime", Clock)
+    monkeypatch.setattr(preflight, "datetime", Clock)
+    for number in range(1, 32):
+        predecessor = update(root, predecessor, number=number)
+    before_32 = {path: (root / path).read_bytes() for path in paths}
+    record_32 = update(root, predecessor, number=32)
+    after_32 = {path: (root / path).read_bytes() for path in paths}
+    for path, content in before_32.items():
+        (root / path).write_bytes(content)
+    assert preflight.verify_application_evidence(
+        root,
+        record_32["grant"]["path"],
+        record_32["revocations"]["path"],
+        application_time,
+    ) == (record_32["subject_sha256"], list(paths))
+
+    for path, content in after_32.items():
+        (root / path).write_bytes(content)
+    record_33 = update(root, record_32, number=33)
+    for path, content in after_32.items():
+        (root / path).write_bytes(content)
+    repository = Path(__file__).resolve().parents[1]
+    schema = preflight._REPORT_SCHEMA
+    raw(root, schema, (repository / schema).read_bytes())
+
+    application_time += timedelta(hours=1)
+    assert consume(root)[2] is None
+    monkeypatch.setattr(
+        preflight,
+        "_windows_observations",
+        lambda *_: pytest.fail("Unexpected ACL read"),
+    )
+    result = preflight.preflight(
+        root, record_33["grant"]["path"], record_33["revocations"]["path"]
+    )
+    assert result["status"] == "BLOCKED"
+    assert result["blockers"] == ["DOCUMENT_UPDATE_CYCLE_OR_DEPTH"]
+    assert result["observations"] == []
+    assert result["application_performed"] is False
+    assert result["live_eligibility_status"] == "LIVE_ORDER_BLOCKED"
+    assert {path: (root / path).read_bytes() for path in paths} == after_32
+
+
 def test_application_preflight_requires_final_pin_for_a_reviewed_procedure_update(
     installed: tuple[Path, dict[str, Any], dict[str, bytes]],
     monkeypatch: pytest.MonkeyPatch,

@@ -32,19 +32,39 @@ def _reference(root: Path, relative: str) -> dict[str, str]:
 
 
 def _check_predecessor(
-    root: Path, manifest: dict[str, Any], subject: dict[str, Any]
+    root: Path,
+    manifest: dict[str, Any],
+    subject: dict[str, Any],
+    *,
+    grant_sha256: str,
+    now: datetime,
 ) -> dict[str, Any]:
-    context = review._object(root / authority.CONTEXT_PATH)
+    context_bytes = review._repository_bytes(root, authority.CONTEXT_PATH)
+    context = review._decode(context_bytes)
     if (
-        review._bound_bytes(root, subject["predecessor"])
-        != review._repository_bytes(root, authority.CONTEXT_PATH)
+        review._bound_bytes(root, subject["predecessor"]) != context_bytes
         or subject["predecessor_manifest"] != context["final_manifest"]
         or review._bound_bytes(root, context["final_manifest"])
         != review._repository_bytes(root, _MANIFEST)
     ):
         raise ValueError("DOCUMENT_PREFLIGHT_PREDECESSOR_DRIFT")
-    approved, error = authority.prospective_document_approvals(root, manifest)
-    if error is not None or not approved:
+    if context["contract_version"] == authority.UPDATE_CONTEXT:
+        try:
+            # Final verification counts the pending grant as part of the chain.
+            approved, _ = authority._verify_update(
+                root, manifest, context, now=now, seen=frozenset({grant_sha256})
+            )
+        except _INPUT_ERRORS as error:
+            if str(error) == "DOCUMENT_UPDATE_CYCLE_OR_DEPTH":
+                raise
+            raise ValueError("DOCUMENT_PREFLIGHT_PREDECESSOR_UNVERIFIED") from error
+    else:
+        approved, verification_error = authority.prospective_document_approvals(
+            root, manifest
+        )
+        if verification_error is not None:
+            raise ValueError("DOCUMENT_PREFLIGHT_PREDECESSOR_UNVERIFIED")
+    if not approved:
         raise ValueError("DOCUMENT_PREFLIGHT_PREDECESSOR_UNVERIFIED")
     return context
 
@@ -71,7 +91,9 @@ def verify_application_evidence(
     supplied_grant = review._decode(review._bound_bytes(root, grant_ref))
     subject = supplied_grant["review_subject"]
     manifest = review._object(root / _MANIFEST)
-    context = _check_predecessor(root, manifest, subject)
+    context = _check_predecessor(
+        root, manifest, subject, grant_sha256=grant_ref["sha256"], now=now
+    )
     subject_sha = supplied_grant["subject_sha256"]
     grant = authority._update_grant(
         root,
